@@ -11,12 +11,13 @@ const opened = new Set();
 
 /* ---- numbers ---- */
 let data = {rows: [], months: [], total: null};
+const shown = (n) => { const m = names[n] || n; return names[m] || m; };
 function compute() {
   // A card payment stops counting once that card's own statement for the month is loaded: its purchases count instead.
   const covered = new Set((statements || []).filter((s) => s.kind === 'card').map((s) => s.issuer + '|' + s.month));
   const rows = (statements || []).flatMap((s) => s.rows.map((r) => {
     const paid = r.unlisted && covered.has(r.unlisted + '|' + r.date.slice(0, 7));
-    return {...r, merchant: names[r.merchant] || r.merchant, type: paid ? 'transfer' : r.type, unlisted: paid ? '' : r.unlisted || ''};
+    return {...r, merchant: shown(r.merchant), from: r.merchant, type: paid ? 'transfer' : r.type, unlisted: paid ? '' : r.unlisted || ''};
   })).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   const tally = (list) => {
     const t = {revenue: 0, expenses: 0, unlisted: 0, cards: new Set(), rows: list}, by = new Map();
@@ -33,12 +34,14 @@ function compute() {
     t.merchants = [...by.values()].map((m) => ({...m, spent: cents(m.spent)})).filter((m) => m.spent > 0).sort((a, b) => b.spent - a.spent);
     return t;
   };
-  const keys = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort();
-  data = {rows, months: keys.map((k) => ({month: k, ...tally(rows.filter((r) => r.date.startsWith(k)))})), total: tally(rows)};
+  const keys = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort(), said = new Map();
+  for (const r of rows) { const s = said.get(r.merchant) || new Set(); s.add(plain(r.from)).add(plain(r.description)); said.set(r.merchant, s); }
+  data = {rows, months: keys.map((k) => ({month: k, ...tally(rows.filter((r) => r.date.startsWith(k)))})), total: tally(rows), words: new Map([...said].map(([k, s]) => [k, [...s]]))};
 }
 
 /* ---- views ---- */
-const withIcon = (e, name, small) => { const i = iconEl(name, icons[name], small); if (i) e.prepend(i); return e; };
+const words = (n) => data.words?.get(n) || [], choice = (n) => choiceFor(n, icons, words(n)), known = (n) => logoOf(n, words(n)) || autoSymbol(n);
+const withIcon = (e, name, small) => { const i = iconEl(name, choice(name), small, words(name)); if (i) e.prepend(i); return e; };
 const BLANK = {revenue: 0, expenses: 0, net: 0, unlisted: 0, cards: new Set(), rows: [], merchants: []};
 function merchants(box, t, scope) {
   if (!t.merchants.length) return box.replaceChildren(el('p', 's', data.months.length ? 'No expenses recorded.' : 'Your top 10 merchants will be listed here.'));
@@ -49,7 +52,7 @@ function merchants(box, t, scope) {
     const show = (on) => {
       row.setAttribute('aria-expanded', on); list.hidden = !on;
       list.replaceChildren(...(on ? m.rows : []).map((r) => { const li = el('li'); li.append(el('span', '', (scope === 'all' ? fullDay : day)(r.date)), el('span', '', usd.format(r.amount)), el('span', 's', r.description.replace(/^(POS|Ext) W\/D /, ''))); return li; }));
-      if (on) { const li = el('li', 'has'), b = el('button', 'btn quiet', icons[m.merchant] || logoOf(m.merchant) ? 'Change icon' : 'Choose an icon'); b.type = 'button'; b.onclick = () => chooseIcon(m.merchant); li.append(b); list.append(li); }
+      if (on) { const li = el('li', 'has'), b = el('button', 'btn quiet', 'Change name or icon'); b.type = 'button'; b.onclick = () => chooseIcon(m.merchant); li.append(b); list.append(li); }
     };
     row.onclick = () => { const on = !opened.has(key); on ? opened.add(key) : opened.delete(key); show(on); };
     show(opened.has(key)); item.append(row, list); return item;
@@ -74,7 +77,7 @@ function drawMonth() {
   unlisted($('m-unlisted'), m); merchants($('m-merchants'), m, m.month);
   $('m-rows').replaceChildren(...m.rows.map((r) => {
     const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense', tone = {Revenue: 'rev', Expense: 'exp'}[kind] || '';
-    tr.append(el('td', 'd', day(r.date)), r.type === 'transfer' && !icons[r.merchant] && !logoOf(r.merchant) ? el('td', '', r.merchant) : withIcon(el('td', '', r.merchant), r.merchant, true), el('td', 'd ' + tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
+    tr.append(el('td', 'd', day(r.date)), r.type === 'transfer' && !choice(r.merchant) && !known(r.merchant) ? el('td', '', r.merchant) : withIcon(el('td', '', r.merchant), r.merchant, true), el('td', 'd ' + tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
   }));
 }
 function drawAll() {
@@ -151,26 +154,35 @@ function drawCharts() {
 }
 function drawIcons() {
   const all = [...new Set(data.rows.filter((r) => r.type !== 'transfer' && !r.unlisted && !/^Check \d+$/.test(r.merchant)).map((r) => r.merchant))].sort((a, b) => a.localeCompare(b));
-  const none = all.filter((n) => !icons[n] && !logoOf(n)), mine = all.filter((n) => icons[n]);
+  const none = all.filter((n) => !choice(n) && !known(n)), mine = all.filter(choice);
   $('icons').hidden = !all.length;
-  $('icons-note').textContent = none.length ? `${none.length} ${none.length === 1 ? 'merchant has' : 'merchants have'} no logo in the app. Tap one to choose its icon.` : 'Every merchant has been set.';
-  const row = (n) => { const b = el('button', 'pickrow'); b.type = 'button'; b.append(iconEl(n, icons[n]) || el('span'), el('span', '', n), el('span', 's', icons[n] === 'none' ? 'No icon' : icons[n] ? 'Change' : 'Choose')); b.onclick = () => chooseIcon(n); return b; };
+  $('icons-note').textContent = none.length ? `${none.length} ${none.length === 1 ? 'merchant has' : 'merchants have'} no logo in the app. Tap one to choose its icon or change its name.` : 'Every merchant has been set.';
+  const row = (n) => { const b = el('button', 'pickrow'); b.type = 'button'; b.append(iconEl(n, choice(n), false, words(n)) || el('span'), el('span', '', n), el('span', 's', choice(n) === 'none' ? 'No icon' : choice(n) ? 'Change' : 'Choose')); b.onclick = () => chooseIcon(n); return b; };
   $('icons-list').replaceChildren(...none.map(row), ...(mine.length ? [el('p', 's', 'Chosen by you'), ...mine.map(row)] : []));
 }
 let iconFor = null;
 function chooseIcon(name) {
-  iconFor = name; $('icon-name').textContent = name; $('icon-now').replaceChildren(iconEl(name, icons[name]) || ''); $('icon-msg').hidden = true; $('icon-emoji').value = '';
+  iconFor = name; $('icon-name').textContent = name; $('icon-rename').value = name; $('icon-now').replaceChildren(iconEl(name, choice(name), false, words(name)) || ''); $('icon-msg').hidden = true; $('icon-emoji').value = '';
   if (!$('icon-grid').childElementCount) {
     $('icon-grid').append(...SYMBOLS.map((s) => { const b = el('button', '', s + '\uFE0F'); b.type = 'button'; b.onclick = () => setIcon('emoji:' + s + '\uFE0F'); return b; }));
     $('icon-logo').append(new Option('Pick a logo', ''), ...Object.entries(LOGOS).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([k, [n]]) => new Option(n, 'logo:' + k)));
   }
-  $('icon-logo').value = ''; $('icon-reset').hidden = !icons[name]; $('icon-none').hidden = icons[name] === 'none'; $('icon-reset').textContent = logoOf(name) ? 'Go back to the logo' : 'Undo my choice';
+  $('icon-logo').value = ''; $('icon-reset').hidden = !icons[name]; $('icon-none').hidden = choice(name) === 'none'; $('icon-reset').textContent = known(name) ? 'Go back to the logo' : 'Undo my choice';
   $('icon-box').showModal(); $('icon-box').scrollTop = 0;
 }
 async function setIcon(v) {
   const bad = (t) => { $('icon-msg').textContent = t; $('icon-msg').hidden = false; }, next = {...icons};
   if (v === null) delete next[iconFor]; else if (goodIcon(v)) next[iconFor] = v; else return bad("That can't be used as an icon. Try another one.");
   try { await db.doc('settings/icons').set({map: Object.entries(next).map(([name, icon]) => ({name, icon}))}); $('icon-box').close(); } catch { bad("The icon couldn't be saved. Try again."); }
+}
+async function rename() {
+  const to = $('icon-rename').value.trim(), from = new Set(data.rows.filter((r) => r.merchant === iconFor).map((r) => r.from)), bad = (t) => { $('icon-msg').textContent = t; $('icon-msg').hidden = false; };
+  if (!to) return bad('Enter a name.'); if (to === iconFor) return $('icon-box').close();
+  const next = {...names}, pics = {...icons}, own = choice(iconFor); delete next[to];
+  for (const [k, v] of Object.entries(next)) if (v === iconFor) next[k] = to;
+  for (const n of from) if (n === to) delete next[n]; else next[n] = to;
+  if (own !== undefined && !Object.hasOwn(pics, to)) pics[to] = own; delete pics[iconFor];
+  try { await localPut([['settings/names', {map: Object.entries(next).map(([from, to]) => ({from, to}))}], ['settings/icons', {map: Object.entries(pics).map(([name, icon]) => ({name, icon}))}]]); $('icon-box').close(); } catch { bad("The name couldn't be saved. Try again."); }
 }
 function drawFiles() {
   drawIcons();
@@ -382,6 +394,7 @@ lastBackup();
 /* ---- start ---- */
 $('icon-close').onclick = () => $('icon-box').close();
 $('icon-reset').onclick = () => setIcon(null);
+$('icon-save').onclick = rename;
 $('icon-none').onclick = () => setIcon('none');
 $('icon-use').onclick = () => { const s = [...new Intl.Segmenter().segment($('icon-emoji').value.trim())].slice(0, 2).map((x) => x.segment).join(''); if (s) setIcon('emoji:' + s); };
 $('icon-logo').onchange = () => { if ($('icon-logo').value) setIcon($('icon-logo').value); };

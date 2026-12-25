@@ -171,9 +171,10 @@ dialog::backdrop{background:#0009}
     <div class="card" id="backup"><h2>Backup</h2><p>Your statements are stored only on this device. Deleting the app deletes them, so save a backup after adding a month.</p><p class="s" id="last-backup"></p>
       <div class="acts"><button class="btn quiet" id="export" type="button">Save a backup</button><button class="btn quiet" id="import-2" type="button">Load a backup</button></div></div>
   </section>
-  <dialog id="icon-box" aria-labelledby="icon-name"><div class="stmt"><h2 id="icon-name" style="margin:0"></h2><span id="icon-now"></span></div>
+  <dialog id="icon-box" aria-labelledby="icon-name"><div class="stmt"><h2 id="icon-name" tabindex="-1" autofocus style="margin:0;outline:0"></h2><span id="icon-now"></span></div>
     <p class="bad" id="icon-msg" role="status" hidden></p>
-    <p class="s">Tap a symbol, or use one of the choices below it. Your choice stays on this device.</p><div id="icon-grid"></div>
+    <div class="fix"><label>Name<input type="text" id="icon-rename" maxlength="60" autocomplete="off"></label><button class="btn quiet" id="icon-save" type="button" style="align-self:end">Save name</button></div>
+    <p class="s">For the icon, tap a symbol or use one of the choices below it. Your choice stays on this device.</p><div id="icon-grid"></div>
     <div class="fix"><label>Any emoji or initials<input type="text" id="icon-emoji" maxlength="16" autocomplete="off"></label><button class="btn quiet" id="icon-use" type="button" style="align-self:end">Use it</button>
     <label class="wide">A logo from the app<select id="icon-logo"></select></label></div>
     <div class="acts"><button class="btn quiet" id="icon-photo" type="button">Use a picture</button><button class="btn quiet" id="icon-none" type="button">No icon</button><button class="btn quiet" id="icon-reset" type="button">Undo my choice</button><button class="btn" id="icon-close" type="button">Cancel</button></div><input id="icon-file" type="file" accept="image/*" hidden></dialog>
