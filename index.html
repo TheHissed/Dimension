@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f2ff,#0f0d20);--panel:light-dark(#ffffff,#1b1836);--ink:light-dark(#16409f,#a9ccff);--mute:light-dark(#3f63b5,#7fa6e6);--line:light-dark(#d8d6f1,#3b3767);--c1:light-dark(#641ace,#8149f5);--c2:light-dark(#319cfc,#41a1fb);--c3:light-dark(#f02383,#ed1c80);--c4:light-dark(#6a77ff,#7584fe);--c5:light-dark(#cd1aa5,#b20d8f);--c6:light-dark(#1ebde3,#01a2c5);--c7:light-dark(#a53be1,#9222cc);--c8:light-dark(#00b0a2,#13b5a7);--c0:light-dark(#b3b1cf,#6a668f);--cx:light-dark(#6b6790,#aeaace);--rev:light-dark(#0b7a3b,#3ddc84);--exp:light-dark(#d81e3c,#f4505f);--title:light-dark(#1f5fd0,#6cb6ff);--bar:light-dark(#641ace,#8149f5);--brand:linear-gradient(100deg,#6a1fd6,#2361d9);--warn:light-dark(#a86a00,#fbb315)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ff,#0f0d20);--panel:light-dark(#ffffff,#1b1836);--ink:light-dark(#16409f,#a9ccff);--mute:light-dark(#3f63b5,#7fa6e6);--line:light-dark(#d8d6f1,#3b3767);--c1:light-dark(#641ace,#8149f5);--c2:light-dark(#319cfc,#41a1fb);--c3:light-dark(#f02383,#ed1c80);--c4:light-dark(#6a77ff,#7584fe);--c5:light-dark(#cd1aa5,#b20d8f);--c6:light-dark(#1ebde3,#01a2c5);--c7:light-dark(#a53be1,#9222cc);--c8:light-dark(#00b0a2,#13b5a7);--c0:light-dark(#b3b1cf,#6a668f);--cx:light-dark(#6b6790,#aeaace);--rev:light-dark(#0b7a3b,#3ddc84);--exp:light-dark(#d81e3c,#f4505f);--title:light-dark(#1f5fd0,#6cb6ff);--gold:light-dark(#8f6400,#ffcc45);--bar:light-dark(#641ace,#8149f5);--brand:linear-gradient(100deg,#6a1fd6,#2361d9);--warn:light-dark(#a86a00,#fbb315)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -40,6 +40,8 @@ select,input[type=text]{min-height:44px;padding:0 10px;border:1px solid var(--li
 .v{font-size:30px;line-height:1.25;white-space:nowrap}
 .s{font-size:14px;color:var(--mute)}
 .rev{color:var(--rev)}.exp{color:var(--exp)}
+#m-merchants .item,#a-merchants .item,#bars .bar,#legend li,.item .s,#legend .s{color:var(--gold)}
+.row>:nth-child(1)::after{border-color:var(--gold)!important}
 .bad{font-weight:600}.bad:not(:empty)::before{content:"\26A0\FE0E  "}
 .note{padding:10px 14px;border:1px solid var(--warn);border-radius:12px}
 .item+.item{border-top:1px solid var(--line)}
