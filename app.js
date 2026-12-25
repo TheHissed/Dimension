@@ -67,12 +67,12 @@ function drawMonth() {
     const p = $(`m-${k}-d`);
     if (!prev) { p.textContent = m.month ? 'First month on record' : 'No statements yet'; continue; }
     const c = cents(m[k] - prev[k]);
-    p.replaceChildren(el('span', c === 0 ? '' : (c > 0) === (k === 'revenue') ? 'good' : 'bad', (c > 0 ? '+' : '') + usd.format(c)), ' vs ' + longMonth(prev.month));
+    p.replaceChildren(el('span', '', (c > 0 ? '+' : '') + usd.format(c)), ' vs ' + longMonth(prev.month));
   }
   unlisted($('m-unlisted'), m); merchants($('m-merchants'), m, m.month);
   $('m-rows').replaceChildren(...m.rows.map((r) => {
-    const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense';
-    tr.append(el('td', 'd', day(r.date)), el('td', '', r.merchant), el('td', '', kind), el('td', 'n', usd.format(r.amount))); return tr;
+    const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense', tone = {Revenue: 'rev', Expense: 'exp'}[kind] || '';
+    tr.append(el('td', 'd', day(r.date)), el('td', '', r.merchant), el('td', tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
   }));
 }
 function drawAll() {
@@ -81,7 +81,7 @@ function drawAll() {
   for (const k of ['revenue', 'expenses', 'net']) $('a-' + k).textContent = usd.format(t[k]);
   $('a-average').textContent = usd.format(t.expenses / (ms.length || 1));
   unlisted($('a-unlisted'), t); merchants($('a-merchants'), t, 'all');
-  $('a-rows').replaceChildren(...[...ms].reverse().map((m) => { const tr = el('tr'); tr.append(el('td', 'd', midMonth(m.month)), ...['revenue', 'expenses', 'net'].map((k) => el('td', 'n', usd.format(m[k])))); return tr; }));
+  $('a-rows').replaceChildren(...[...ms].reverse().map((m) => { const tr = el('tr'); tr.append(el('td', 'd', midMonth(m.month)), ...[['revenue', ' rev'], ['expenses', ' exp'], ['net', '']].map(([k, c]) => el('td', 'n' + c, usd.format(m[k])))); return tr; }));
   drawChart();
 }
 function drawChart() {
@@ -101,7 +101,7 @@ function drawChart() {
   ms.forEach((m, i) => {
     const hit = s('rect', {x: left + slot * i, y: 0, width: slot, height: H, fill: 'transparent'});
     hit.onpointerenter = hit.onpointerdown = () => {
-      tip.replaceChildren(el('b', '', longMonth(m.month)), el('div', '', 'Revenue ' + usd.format(m.revenue)), el('div', '', 'Expenses ' + usd.format(m.expenses))); tip.hidden = false;
+      tip.replaceChildren(el('b', '', longMonth(m.month)), el('div', 'rev', 'Revenue ' + usd.format(m.revenue)), el('div', 'exp', 'Expenses ' + usd.format(m.expenses))); tip.hidden = false;
       tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, left + slot * (i + .5) - tip.offsetWidth / 2)) + 'px';
     };
     svg.append(hit);
@@ -128,7 +128,7 @@ function drawCharts() {
     for (const [k, e] of marks) e.classList.toggle('on', k === name);
     if (x) $('pie').append(marks.get(name)); // last drawn, so its outline is not covered
     for (const [k, e] of rows) e.setAttribute('aria-pressed', k === name);
-    $('c-read').replaceChildren(...(x ? [el('b', '', x.name), el('br'), `${usd.format(x.spent)}, ${share(x)} of expenses`] : [slices.length ? `${usd.format(t.expenses)} in expenses` : 'Your spending will be drawn here once statements are loaded.']));
+    $('c-read').replaceChildren(...(x ? [el('b', '', x.name), el('br'), `${usd.format(x.spent)}, ${share(x)} of expenses`] : [slices.length ? el('span', 'exp', `${usd.format(t.expenses)} in expenses`) : 'Your spending will be drawn here once statements are loaded.']));
   };
   let a = 0; $('pie').replaceChildren();
   for (const x of slices) {
@@ -198,11 +198,11 @@ function verdict(p) {
   if (p.edited || p.generic) {
     const b = balances(p);
     if (!p.rows.length) add('bad', 'There are no transactions left.');
-    else if (b.ok) add('good', "Matches the statement's own balances.");
+    else if (b.ok) add('', "Matches the statement's own balances.");
     else if (b.found) add('bad', `The statement goes from ${usd.format(b.open)} to ${usd.format(b.close)}, but these transactions lead to ${usd.format(b.got)}. Something is missing or has the wrong type, so check the list below.`);
     else add(p.download ? 's' : 'bad', p.download ? 'A downloaded file has no balances to check against.' : p.generic ? "The statement's opening and closing balances weren't found, so look over the transactions." : 'You changed this by hand, so it is no longer checked against the statement.');
   } else if (bad.length) for (const [label, got, want] of bad) add('bad', Number.isNaN(want) ? `${label}: the statement's own total wasn't found, so this couldn't be checked.` : `${label}: read ${got}, but the statement says ${want}. Something may be missing.`);
-  else if (p.checks.length) add('good', "Matches the statement's own totals.");
+  else if (p.checks.length) add('', "Matches the statement's own totals.");
   else add('bad', 'This statement printed no totals to check against, so look over the transactions.');
   const old = statements.find((s) => s.id === idFor(p));
   if (old) {
@@ -249,7 +249,8 @@ function entryCard(p) {
   if (!p.rows) { c.append(el('h2', '', p.file)); if (p.error) c.append(el('p', 'bad', p.error)); c.append(acts); return c; }
   const sum = (t) => usd.format(cents(p.rows.filter((r) => r.type === t).reduce((s, r) => s + r.amount, 0))), head = el('h2', '', `${p.title}, ${longMonth(p.month)}`), notes = el('div');
   notes.append(...verdict(p));
-  c.append(head, el('p', '', `${p.rows.length} ${p.rows.length === 1 ? 'transaction' : 'transactions'}. Revenue ${sum('revenue')}, expenses ${sum('expense')}.`), notes);
+  const line = el('p', '', `${p.rows.length} ${p.rows.length === 1 ? 'transaction' : 'transactions'}. `);
+  line.append(el('span', 'rev', 'Revenue ' + sum('revenue')), ', ', el('span', 'exp', 'expenses ' + sum('expense')), '.'); c.append(head, line, notes);
   if (p.generic) {
     const box = el('div', 'fix'), title = el('input'), month = el('input'), kind = el('select'), refresh = () => { head.textContent = `${p.title}, ${longMonth(p.month)}`; notes.replaceChildren(...verdict(p)); };
     title.type = 'text'; title.maxLength = 60; title.value = p.title; month.type = 'month'; month.value = p.month;
@@ -273,7 +274,7 @@ function entryCard(p) {
   ul.append(...p.rows.map((r) => {
     const li = el('li', 'has'); if (editing?.r === r) { li.append(editor(p, r)); return li; }
     const b = el('button', 'edit'); b.type = 'button'; b.onclick = () => openRow(r);
-    b.append(el('span', '', `${day(r.date)}, ${r.merchant}`), el('span', '', usd.format(r.amount)), el('span', 's', `${r.type}: ${r.description}`)); li.append(b); return li;
+    b.append(el('span', '', `${day(r.date)}, ${r.merchant}`), el('span', r.type === 'revenue' ? 'rev' : r.type === 'expense' && r.amount > 0 ? 'exp' : '', usd.format(r.amount)), el('span', 's', `${r.type}: ${r.description}`)); li.append(b); return li;
   }));
   if (editing?.p === p && editing.isNew) { const li = el('li', 'has'); li.append(editor(p, editing.r, true)); ul.append(li); }
   more.onclick = () => openRow({date: p.rows.at(-1)?.date || p.month + '-01', merchant: '', type: 'expense', amount: 0, description: ''}, true);

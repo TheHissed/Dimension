@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f3f2ff,#0f0d20);--panel:light-dark(#ffffff,#1b1836);--ink:light-dark(#1d1842,#eeecff);--mute:light-dark(#5d5885,#aaa6d0);--line:light-dark(#d8d6f1,#3b3767);--c1:light-dark(#641ace,#8149f5);--c2:light-dark(#319cfc,#41a1fb);--c3:light-dark(#f02383,#ed1c80);--c4:light-dark(#6a77ff,#7584fe);--c5:light-dark(#cd1aa5,#b20d8f);--c6:light-dark(#1ebde3,#01a2c5);--c7:light-dark(#a53be1,#9222cc);--c8:light-dark(#00b0a2,#13b5a7);--c0:light-dark(#b3b1cf,#6a668f);--cx:light-dark(#6b6790,#aeaace);--rev:light-dark(#319cfc,#41a1fb);--exp:light-dark(#641ace,#8149f5);--title:light-dark(#641ace,#b79cff);--title2:light-dark(#1f5fd0,#6cb6ff);--brand:linear-gradient(100deg,#6a1fd6,#2361d9);--good:light-dark(#08701a,#3fc455);--bad:light-dark(#b72b2c,#f08182);--warn:light-dark(#a86a00,#fbb315)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ff,#0f0d20);--panel:light-dark(#ffffff,#1b1836);--ink:light-dark(#16409f,#a9ccff);--mute:light-dark(#3f63b5,#7fa6e6);--line:light-dark(#d8d6f1,#3b3767);--c1:light-dark(#641ace,#8149f5);--c2:light-dark(#319cfc,#41a1fb);--c3:light-dark(#f02383,#ed1c80);--c4:light-dark(#6a77ff,#7584fe);--c5:light-dark(#cd1aa5,#b20d8f);--c6:light-dark(#1ebde3,#01a2c5);--c7:light-dark(#a53be1,#9222cc);--c8:light-dark(#00b0a2,#13b5a7);--c0:light-dark(#b3b1cf,#6a668f);--cx:light-dark(#6b6790,#aeaace);--rev:light-dark(#0b7a3b,#3ddc84);--exp:light-dark(#d81e3c,#f4505f);--title:light-dark(#1f5fd0,#6cb6ff);--bar:light-dark(#641ace,#8149f5);--brand:linear-gradient(100deg,#6a1fd6,#2361d9);--warn:light-dark(#a86a00,#fbb315)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,
 main{max-width:960px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:18px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1,.v{font-family:ui-serif,"New York",Georgia,serif;font-weight:400}
-h1{margin:0;font-size:32px;line-height:1.1;padding-bottom:2px;background:linear-gradient(100deg,var(--title),var(--title2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h1{margin:0;font-size:32px;line-height:1.1;color:var(--title)}
 h2{margin:0 0 8px;font-size:18px;line-height:1.3}
 p{margin:0}
 button,select,input{font:inherit;color:inherit}
@@ -32,14 +32,15 @@ button,select,input{font:inherit;color:inherit}
 select,input[type=text]{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
 .tabs button{min-height:44px;padding:0 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);cursor:pointer}
-.tabs [aria-selected=true]{color:var(--title);border-color:var(--title);font-weight:600}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--bar);font-weight:600}
 .page{display:grid;gap:18px}
 .pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .card{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .v{font-size:30px;line-height:1.25;white-space:nowrap}
 .s{font-size:14px;color:var(--mute)}
-.good{color:var(--good)}.bad{color:var(--bad)}
+.rev{color:var(--rev)}.exp{color:var(--exp)}
+.bad{font-weight:600}.bad:not(:empty)::before{content:"\26A0\FE0E  "}
 .note{padding:10px 14px;border:1px solid var(--warn);border-radius:12px}
 .item+.item{border-top:1px solid var(--line)}
 .row{width:100%;min-height:44px;padding:10px 0;border:0;background:none;text-align:left;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
@@ -48,13 +49,14 @@ select,input[type=text]{min-height:44px;padding:0 10px;border:1px solid var(--li
 .row[aria-expanded=true]>:nth-child(1)::after{margin-bottom:-1px;transform:rotate(225deg)}
 .row>:nth-child(5){text-align:right}
 .track{grid-column:1/-1;height:8px}
-.track i{display:block;height:8px;min-width:2px;border-radius:0 4px 4px 0;background:var(--exp)}
+.track i{display:block;height:8px;min-width:2px;border-radius:0 4px 4px 0;background:var(--bar)}
 .lines{list-style:none;margin:0 0 12px;padding:0 0 0 12px;border-left:2px solid var(--line);font-size:15px}
 .lines li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:6px 0}
 .lines li>:nth-child(3){grid-column:1/-1;overflow-wrap:anywhere}
 .chart{position:relative;height:260px}
 .chart text{font-size:13px;fill:var(--mute)}
 .key{display:flex;gap:18px;font-size:14px;margin-bottom:8px}
+.key b{font-weight:400}
 .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
 .tip{position:absolute;top:0;pointer-events:none;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-size:14px;white-space:nowrap;box-shadow:0 4px 14px #0003}
 .scroll{overflow-x:auto}
@@ -77,7 +79,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 .names input{color:var(--ink);width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 #review{display:grid;gap:14px}
-#review .card{border-color:var(--title)}
+#review .card{border-color:var(--bar)}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{min-height:44px;padding:0 16px;border:0;background:var(--panel);cursor:pointer}
 .seg [aria-pressed=true]{background:var(--brand);color:#fff}
@@ -120,8 +122,8 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
   <section class="page" id="month" role="tabpanel" aria-labelledby="t-month" hidden>
     <div class="pick"><select id="picker" aria-label="Month"></select><p>Top merchant: <b id="m-lead"></b></p></div>
     <div class="cards">
-      <div class="card"><p class="s">Revenue</p><p class="v" id="m-revenue"></p><p class="s" id="m-revenue-d"></p></div>
-      <div class="card"><p class="s">Expenses</p><p class="v" id="m-expenses"></p><p class="s" id="m-expenses-d"></p></div>
+      <div class="card"><p class="s rev">Revenue</p><p class="v rev" id="m-revenue"></p><p class="s" id="m-revenue-d"></p></div>
+      <div class="card"><p class="s exp">Expenses</p><p class="v exp" id="m-expenses"></p><p class="s" id="m-expenses-d"></p></div>
       <div class="card"><p class="s">Left over</p><p class="v" id="m-net"></p><p class="s">Revenue minus expenses</p></div>
     </div>
     <p class="note" id="m-unlisted" hidden></p>
@@ -134,14 +136,14 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
   <section class="page" id="all" role="tabpanel" aria-labelledby="t-all" hidden>
     <p>Covers <b id="a-range"></b></p>
     <div class="cards">
-      <div class="card"><p class="s">Total revenue</p><p class="v" id="a-revenue"></p></div>
-      <div class="card"><p class="s">Total expenses</p><p class="v" id="a-expenses"></p><p class="s">Average <span id="a-average"></span> a month</p></div>
+      <div class="card"><p class="s rev">Total revenue</p><p class="v rev" id="a-revenue"></p></div>
+      <div class="card"><p class="s exp">Total expenses</p><p class="v exp" id="a-expenses"></p><p class="s">Average <span class="exp" id="a-average"></span> a month</p></div>
       <div class="card"><p class="s">Left over</p><p class="v" id="a-net"></p><p class="s">Revenue minus expenses</p></div>
     </div>
     <p class="note" id="a-unlisted" hidden></p>
-    <div class="card"><h2>Revenue and expenses by month</h2><p class="key"><span><i style="background:var(--rev)"></i>Revenue</span><span><i style="background:var(--exp)"></i>Expenses</span></p><div class="chart" id="chart"></div></div>
+    <div class="card"><h2>Revenue and expenses by month</h2><p class="key"><span><i style="background:var(--rev)"></i><b class="rev">Revenue</b></span><span><i style="background:var(--exp)"></i><b class="exp">Expenses</b></span></p><div class="chart" id="chart"></div></div>
     <div class="card"><h2>Top merchants of all time</h2><p class="s">Tap a merchant to see its transactions.</p><div id="a-merchants"></div></div>
-    <div class="card"><h2>Month by month</h2><div class="scroll"><table><thead><tr><th>Month</th><th class="n">Revenue</th><th class="n">Expenses</th><th class="n">Left over</th></tr></thead><tbody id="a-rows"></tbody></table></div></div>
+    <div class="card"><h2>Month by month</h2><div class="scroll"><table><thead><tr><th>Month</th><th class="n rev">Revenue</th><th class="n exp">Expenses</th><th class="n">Left over</th></tr></thead><tbody id="a-rows"></tbody></table></div></div>
   </section>
 
   <section class="page" id="charts" role="tabpanel" aria-labelledby="t-charts" hidden>
