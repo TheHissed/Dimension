@@ -6,7 +6,7 @@ const longMonth = fmt({month: 'long', year: 'numeric'}), midMonth = fmt({month: 
 const tickMonth = (m) => fmt({month: 'short'})(m) + " '" + m.slice(2, 4), pct = (x) => (x * 100).toFixed(1) + '%';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-let db = null, statements = null, names = {}, namesReady = false, pending = [], tab = 'month', picked = null, asking = false, busy = false;
+let db = null, statements = null, names = {}, icons = {}, namesReady = false, pending = [], tab = 'month', picked = null, asking = false, busy = false;
 const opened = new Set();
 
 /* ---- numbers ---- */
@@ -38,16 +38,18 @@ function compute() {
 }
 
 /* ---- views ---- */
+const withIcon = (e, name, small) => { e.prepend(iconEl(name, icons[name], small)); return e; };
 const BLANK = {revenue: 0, expenses: 0, net: 0, unlisted: 0, cards: new Set(), rows: [], merchants: []};
 function merchants(box, t, scope) {
   if (!t.merchants.length) return box.replaceChildren(el('p', 's', data.months.length ? 'No expenses recorded.' : 'Your top 10 merchants will be listed here.'));
   box.replaceChildren(...t.merchants.slice(0, TOP).map((m) => {
     const item = el('div', 'item'), row = el('button', 'row'), track = el('span', 'track'), bar = el('i'), list = el('ul', 'lines'), key = scope + '|' + m.merchant;
     row.type = 'button'; bar.style.width = m.spent / t.merchants[0].spent * 100 + '%'; track.append(bar);
-    row.append(el('span', '', m.merchant), el('span', '', usd.format(m.spent)), track, el('span', 's', `${m.purchases} ${m.purchases === 1 ? 'purchase' : 'purchases'}`), el('span', 's', pct(m.spent / t.expenses)));
+    row.append(withIcon(el('span', '', m.merchant), m.merchant), el('span', '', usd.format(m.spent)), track, el('span', 's', `${m.purchases} ${m.purchases === 1 ? 'purchase' : 'purchases'}`), el('span', 's', pct(m.spent / t.expenses)));
     const show = (on) => {
       row.setAttribute('aria-expanded', on); list.hidden = !on;
       list.replaceChildren(...(on ? m.rows : []).map((r) => { const li = el('li'); li.append(el('span', '', (scope === 'all' ? fullDay : day)(r.date)), el('span', '', usd.format(r.amount)), el('span', 's', r.description.replace(/^(POS|Ext) W\/D /, ''))); return li; }));
+      if (on) { const li = el('li', 'has'), b = el('button', 'btn quiet', icons[m.merchant] || logoOf(m.merchant) ? 'Change icon' : 'Choose an icon'); b.type = 'button'; b.onclick = () => chooseIcon(m.merchant); li.append(b); list.append(li); }
     };
     row.onclick = () => { const on = !opened.has(key); on ? opened.add(key) : opened.delete(key); show(on); };
     show(opened.has(key)); item.append(row, list); return item;
@@ -72,7 +74,7 @@ function drawMonth() {
   unlisted($('m-unlisted'), m); merchants($('m-merchants'), m, m.month);
   $('m-rows').replaceChildren(...m.rows.map((r) => {
     const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense', tone = {Revenue: 'rev', Expense: 'exp'}[kind] || '';
-    tr.append(el('td', 'd', day(r.date)), el('td', '', r.merchant), el('td', tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
+    tr.append(el('td', 'd', day(r.date)), withIcon(el('td', '', r.merchant), r.merchant, true), el('td', tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
   }));
 }
 function drawAll() {
@@ -136,18 +138,42 @@ function drawCharts() {
     if (whole) e.setAttribute('r', 100); else e.setAttribute('d', `M0,0L${at(a)}A100,100 0 ${b - a > Math.PI ? 1 : 0} 1 ${at(b)}Z`);
     e.style.fill = x.fill; e.onclick = () => choose(chosen === x.name ? null : x.name); marks.set(x.name, e); $('pie').append(e); a = b;
   }
-  const gray = slices.filter((x) => x.fill === 'var(--c0)'), item = (fill, name, amount) => { const li = el('li'), i = el('i'); i.style.background = fill; li.append(i, el('span', '', name), el('span', 's', amount)); return li; };
-  $('legend').replaceChildren(...slices.filter((x) => !gray.includes(x) && !x.paid).map((x) => item(x.fill, x.name, share(x))),
-    ...(gray.length ? [item('var(--c0)', gray.length === 1 ? gray[0].name : `${gray.length} other merchants, one slice each`, pct(gray.reduce((n, x) => n + x.spent, 0) / t.expenses))] : []),
-    ...(paid ? [item(paid.fill, `${paid.name}, purchases not itemized`, share(paid))] : []));
+  const gray = slices.filter((x) => x.fill === 'var(--c0)'), item = (fill, name, amount, icon) => { const li = el('li'), i = el('i'), n = el('span', '', name); i.style.background = fill; if (icon) withIcon(n, icon, true); li.append(i, n, el('span', 's', amount)); return li; };
+  $('legend').replaceChildren(...slices.filter((x) => !gray.includes(x) && !x.paid).map((x) => item(x.fill, x.name, share(x), x.name)),
+    ...(gray.length ? [item('var(--c0)', gray.length === 1 ? gray[0].name : `${gray.length} other merchants, one slice each`, pct(gray.reduce((n, x) => n + x.spent, 0) / t.expenses), gray.length === 1 && gray[0].name)] : []),
+    ...(paid ? [item(paid.fill, `${paid.name}, purchases not itemized`, share(paid), paid.name)] : []));
   const list = slices.filter((x) => !x.paid);
   $('bars').replaceChildren(...(list.length ? list.map((x) => {
     const b = el('button', 'bar'), i = el('i'); b.type = 'button'; i.style.width = x.spent / list[0].spent * 100 + '%'; i.style.background = x.fill;
-    b.append(el('span', '', x.name), el('span', '', usd.format(x.spent)), i); b.onclick = () => choose(chosen === x.name ? null : x.name); rows.set(x.name, b); return b;
+    b.append(withIcon(el('span', '', x.name), x.name), el('span', '', usd.format(x.spent)), i); b.onclick = () => choose(chosen === x.name ? null : x.name); rows.set(x.name, b); return b;
   }) : [el('p', 's', 'A bar for each merchant will appear here.')]));
   choose(chosen);
 }
+function drawIcons() {
+  const all = [...new Set(data.rows.filter((r) => r.type !== 'transfer' && !r.unlisted && !/^Check \d+$/.test(r.merchant)).map((r) => r.merchant))].sort((a, b) => a.localeCompare(b));
+  const none = all.filter((n) => !icons[n] && !logoOf(n)), mine = all.filter((n) => icons[n]);
+  $('icons').hidden = !all.length;
+  $('icons-note').textContent = none.length ? `${none.length} ${none.length === 1 ? 'merchant has' : 'merchants have'} no logo in the app. Tap one to choose its icon.` : 'Every merchant has an icon.';
+  const row = (n) => { const b = el('button', 'pickrow'); b.type = 'button'; b.append(iconEl(n, icons[n]), el('span', '', n), el('span', 's', icons[n] ? 'Change' : 'Choose')); b.onclick = () => chooseIcon(n); return b; };
+  $('icons-list').replaceChildren(...none.map(row), ...(mine.length ? [el('p', 's', 'Chosen by you'), ...mine.map(row)] : []));
+}
+let iconFor = null;
+function chooseIcon(name) {
+  iconFor = name; $('icon-name').textContent = name; $('icon-now').replaceChildren(iconEl(name, icons[name])); $('icon-msg').hidden = true; $('icon-emoji').value = '';
+  if (!$('icon-grid').childElementCount) {
+    $('icon-grid').append(...SYMBOLS.map((s) => { const b = el('button', '', s + '\uFE0F'); b.type = 'button'; b.onclick = () => setIcon('emoji:' + s + '\uFE0F'); return b; }));
+    $('icon-logo').append(new Option('Pick a logo', ''), ...Object.entries(LOGOS).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([k, [n]]) => new Option(n, 'logo:' + k)));
+  }
+  $('icon-logo').value = ''; $('icon-reset').hidden = !icons[name]; $('icon-reset').textContent = logoOf(name) ? 'Go back to the logo' : 'Remove this icon';
+  $('icon-box').showModal(); $('icon-box').scrollTop = 0;
+}
+async function setIcon(v) {
+  const bad = (t) => { $('icon-msg').textContent = t; $('icon-msg').hidden = false; }, next = {...icons};
+  if (v === null) delete next[iconFor]; else if (goodIcon(v)) next[iconFor] = v; else return bad("That can't be used as an icon. Try another one.");
+  try { await db.doc('settings/icons').set({map: Object.entries(next).map(([name, icon]) => ({name, icon}))}); $('icon-box').close(); } catch { bad("The icon couldn't be saved. Try again."); }
+}
 function drawFiles() {
+  drawIcons();
   if (!statements.length) return $('list').replaceChildren(el('p', 's', 'Nothing loaded yet.'));
   $('list').replaceChildren(...[...statements].sort((a, b) => a.month < b.month ? 1 : a.month > b.month ? -1 : a.title < b.title ? -1 : 1).map((s) => {
     const row = el('div', 'stmt'), info = el('div'), b = el('button', 'btn quiet', 'Remove'); b.type = 'button';
@@ -341,23 +367,30 @@ async function load(f) {
   let docs;
   try {
     const d = JSON.parse(await f.text()); if (d?.app !== 'spending') throw 0;
-    docs = Object.entries(d.docs).filter(([k]) => /^statements\/[a-z0-9-]+$/.test(k) || k === 'settings/names');
-    if (!docs.length || !docs.every(([k, v]) => k === 'settings/names' ? Array.isArray(v.map) : /^\d{4}-\d\d$/.test(v.month) && typeof v.title === 'string' && Array.isArray(v.rows) && v.rows.every(okRow))) throw 0;
+    docs = Object.entries(d.docs).filter(([k]) => /^statements\/[a-z0-9-]+$/.test(k) || k === 'settings/names' || k === 'settings/icons');
+    if (!docs.length || !docs.every(([k, v]) => k.startsWith('settings/') ? Array.isArray(v.map) : /^\d{4}-\d\d$/.test(v.month) && typeof v.title === 'string' && Array.isArray(v.rows) && v.rows.every(okRow))) throw 0;
   } catch { return say("That file isn't a Dimension backup, so nothing was changed."); }
   try {
     const mine = Object.entries(names).map(([from, to]) => ({from, to}));
-    await localPut(docs.map(([k, v]) => [k, k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
-    const n = docs.filter(([k]) => k !== 'settings/names').length; say(`${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.`);
+    const put = (o) => Object.entries(o).map(([name, icon]) => ({name, icon}));
+    await localPut(docs.map(([k, v]) => [k, k === 'settings/icons' ? {map: put({...icons, ...Object.fromEntries(v.map.filter((x) => typeof x?.name === 'string' && goodIcon(x.icon)).map((x) => [x.name, x.icon]))})} : k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
+    const n = docs.filter(([k]) => !k.startsWith('settings/')).length; say(`${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.`);
   } catch { say("The file couldn't be loaded, so nothing was changed."); }
 }
 lastBackup();
 
 /* ---- start ---- */
+$('icon-close').onclick = () => $('icon-box').close();
+$('icon-reset').onclick = () => setIcon(null);
+$('icon-use').onclick = () => { const s = [...new Intl.Segmenter().segment($('icon-emoji').value.trim())].slice(0, 2).map((x) => x.segment).join(''); if (s) setIcon('emoji:' + s); };
+$('icon-logo').onchange = () => { if ($('icon-logo').value) setIcon($('icon-logo').value); };
+$('icon-photo').onclick = () => $('icon-file').click();
+$('icon-file').onchange = async () => { const f = $('icon-file').files[0]; $('icon-file').value = ''; if (f) setIcon(await photoIcon(f).catch(() => '')); };
 $('add').onclick = () => $('file').click();
 $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; const other = f.filter((x) => /\.json$/i.test(x.name)), pdfs = f.filter((x) => !other.includes(x));
   (async () => { for (const x of other) await load(x); if (pdfs.length) await add(pdfs); })(); };
 $('add-first').onclick = () => $('file').click();
-window.appBusy = () => busy || pending.length > 0;
+window.appBusy = () => busy || pending.length > 0 || $('icon-box').open;
 $('picker').onchange = () => { picked = $('picker').value; drawMonth(); };
 $('c-picker').onchange = () => { picked = $('c-picker').value; drawCharts(); };
 $('c-month').onclick = () => { scope = 'month'; drawCharts(); };
@@ -381,6 +414,7 @@ const start = async (s) => {
     if (q.metadata.fromCache && q.empty) return;
     statements = q.docs.map((d) => ({id: d.id, ...d.data()})).filter((d) => Array.isArray(d.rows)); compute(); draw(); if (pending.length && !$('review').childElementCount) review();
   }, lost);
+  db.doc('settings/icons').onSnapshot((d) => { icons = Object.fromEntries((d.data()?.map || []).map((x) => [x.name, x.icon])); draw(); }, lost);
   db.doc('settings/names').onSnapshot((d) => {
     if (d.metadata.fromCache && !d.exists) return;
     if (!d.metadata.fromCache) namesReady = true;
