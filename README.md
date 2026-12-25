@@ -1,0 +1,7 @@
+# Spending
+
+A small spending dashboard that installs on an iPhone or iPad home screen and works offline.
+
+It reads statement PDFs on the device and keeps the results in the device's own storage. This repository holds only the app's code. It contains no statements or transactions, and the app sends nothing anywhere.
+
+PDF reading uses PDF.js (Apache License 2.0, see `pdfjs-LICENSE.txt`).

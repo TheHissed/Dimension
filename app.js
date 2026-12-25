@@ -1,0 +1,263 @@
+{
+const $ = (id) => document.getElementById(id), TOP = 10;
+const usd = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}), short = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1});
+const fmt = (o) => { const f = new Intl.DateTimeFormat('en-US', {timeZone: 'UTC', ...o}); return (d) => f.format(new Date((d.length === 7 ? d + '-01' : d) + 'T00:00:00Z')); };
+const longMonth = fmt({month: 'long', year: 'numeric'}), midMonth = fmt({month: 'short', year: 'numeric'}), day = fmt({month: 'short', day: 'numeric'}), fullDay = fmt({month: 'short', day: 'numeric', year: 'numeric'});
+const tickMonth = (m) => fmt({month: 'short'})(m) + " '" + m.slice(2, 4), pct = (x) => (x * 100).toFixed(1) + '%';
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+let db = null, statements = null, names = {}, namesReady = false, pending = [], tab = 'month', picked = null, asking = false, busy = false;
+const opened = new Set();
+
+/* ---- numbers ---- */
+let data = {rows: [], months: [], total: null};
+function compute() {
+  // A card payment stops counting once that card's own statement for the month is loaded: its purchases count instead.
+  const covered = new Set((statements || []).filter((s) => s.kind === 'card').map((s) => s.issuer + '|' + s.month));
+  const rows = (statements || []).flatMap((s) => s.rows.map((r) => {
+    const paid = r.unlisted && covered.has(r.unlisted + '|' + r.date.slice(0, 7));
+    return {...r, merchant: names[r.merchant] || r.merchant, type: paid ? 'transfer' : r.type, unlisted: paid ? '' : r.unlisted || ''};
+  })).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  const tally = (list) => {
+    const t = {revenue: 0, expenses: 0, unlisted: 0, cards: new Set(), rows: list}, by = new Map();
+    for (const r of list) {
+      if (r.type === 'revenue') t.revenue += r.amount;
+      if (r.type !== 'expense') continue;
+      t.expenses += r.amount;
+      if (r.unlisted) { t.unlisted += r.amount; t.cards.add(r.unlisted); continue; }
+      const m = by.get(r.merchant) || {merchant: r.merchant, spent: 0, purchases: 0, rows: []};
+      m.spent += r.amount; m.rows.push(r); if (r.amount > 0) m.purchases++; by.set(r.merchant, m);
+    }
+    for (const k of ['revenue', 'expenses', 'unlisted']) t[k] = cents(t[k]);
+    t.net = cents(t.revenue - t.expenses);
+    t.merchants = [...by.values()].map((m) => ({...m, spent: cents(m.spent)})).filter((m) => m.spent > 0).sort((a, b) => b.spent - a.spent);
+    return t;
+  };
+  const keys = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort();
+  data = {rows, months: keys.map((k) => ({month: k, ...tally(rows.filter((r) => r.date.startsWith(k)))})), total: tally(rows)};
+}
+
+/* ---- views ---- */
+function merchants(box, t, scope) {
+  if (!t.merchants.length) return box.replaceChildren(el('p', 's', 'No expenses recorded.'));
+  box.replaceChildren(...t.merchants.slice(0, TOP).map((m) => {
+    const item = el('div', 'item'), row = el('button', 'row'), track = el('span', 'track'), bar = el('i'), list = el('ul', 'lines'), key = scope + '|' + m.merchant;
+    row.type = 'button'; bar.style.width = m.spent / t.merchants[0].spent * 100 + '%'; track.append(bar);
+    row.append(el('span', '', m.merchant), el('span', '', usd.format(m.spent)), track, el('span', 's', `${m.purchases} ${m.purchases === 1 ? 'purchase' : 'purchases'}`), el('span', 's', pct(m.spent / t.expenses)));
+    const show = (on) => {
+      row.setAttribute('aria-expanded', on); list.hidden = !on;
+      list.replaceChildren(...(on ? m.rows : []).map((r) => { const li = el('li'); li.append(el('span', '', (scope === 'all' ? fullDay : day)(r.date)), el('span', '', usd.format(r.amount)), el('span', 's', r.description.replace(/^(POS|Ext) W\/D /, ''))); return li; }));
+    };
+    row.onclick = () => { const on = !opened.has(key); on ? opened.add(key) : opened.delete(key); show(on); };
+    show(opened.has(key)); item.append(row, list); return item;
+  }));
+}
+function unlisted(p, t) {
+  p.hidden = !(t.unlisted > 0);
+  p.textContent = `Expenses include ${usd.format(t.unlisted)} paid to ${[...t.cards].join(' and ')}. Add that card's statement for the same month to count its purchases instead.`;
+}
+function drawMonth() {
+  const i = Math.max(0, data.months.findIndex((m) => m.month === picked)), at = data.months.some((m) => m.month === picked) ? i : data.months.length - 1, m = data.months[at], prev = data.months[at - 1];
+  if (!m) return;
+  $('picker').replaceChildren(...[...data.months].reverse().map((x) => new Option(longMonth(x.month), x.month))); $('picker').value = m.month;
+  $('m-lead').textContent = m.merchants[0] ? `${m.merchants[0].merchant}, ${Math.round(m.merchants[0].spent / m.expenses * 100)}% of expenses` : 'none';
+  for (const k of ['revenue', 'expenses', 'net']) $('m-' + k).textContent = usd.format(m[k]);
+  for (const k of ['revenue', 'expenses']) {
+    const p = $(`m-${k}-d`);
+    if (!prev) { p.textContent = 'First month on record'; continue; }
+    const c = cents(m[k] - prev[k]);
+    p.replaceChildren(el('span', c === 0 ? '' : (c > 0) === (k === 'revenue') ? 'good' : 'bad', (c > 0 ? '+' : '') + usd.format(c)), ' vs ' + longMonth(prev.month));
+  }
+  unlisted($('m-unlisted'), m); merchants($('m-merchants'), m, m.month);
+  $('m-rows').replaceChildren(...m.rows.map((r) => {
+    const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense';
+    tr.append(el('td', 'd', day(r.date)), el('td', '', r.merchant), el('td', '', kind), el('td', 'n', usd.format(r.amount))); return tr;
+  }));
+}
+function drawAll() {
+  const t = data.total, ms = data.months; if (!ms.length) return;
+  $('a-range').textContent = ms.length === 1 ? longMonth(ms[0].month) : `${longMonth(ms[0].month)} to ${longMonth(ms.at(-1).month)}`;
+  for (const k of ['revenue', 'expenses', 'net']) $('a-' + k).textContent = usd.format(t[k]);
+  $('a-average').textContent = usd.format(t.expenses / ms.length);
+  unlisted($('a-unlisted'), t); merchants($('a-merchants'), t, 'all');
+  $('a-rows').replaceChildren(...[...ms].reverse().map((m) => { const tr = el('tr'); tr.append(el('td', 'd', midMonth(m.month)), ...['revenue', 'expenses', 'net'].map((k) => el('td', 'n', usd.format(m[k])))); return tr; }));
+  drawChart();
+}
+function drawChart() {
+  const box = $('chart'), ms = data.months, W = box.clientWidth, H = 260; if (!W || !ms.length) return;
+  const NS = 'http://www.w3.org/2000/svg', s = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; return e; };
+  const max = Math.max(1, ...ms.flatMap((m) => [m.revenue, m.expenses])), raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find((k) => k * p >= raw) * p, top = step * Math.ceil(max / step);
+  const left = 50, right = W - 12, base = H - 26, y = (v) => base - Math.max(0, v) / top * (base - 10), slot = (right - left) / ms.length, w = Math.max(1, Math.min(28, slot * .35));
+  const svg = s('svg', {width: W, height: H, role: 'img', 'aria-label': 'Columns comparing revenue and expenses for each month. The table below has the values.'}), tip = el('div', 'tip'); tip.hidden = true;
+  for (let v = 0; v <= top + step / 2; v += step) svg.append(s('line', {x1: left, x2: W, y1: y(v), y2: y(v), style: 'stroke:var(--line)'}), s('text', {x: left - 8, y: y(v), dy: '.32em', 'text-anchor': 'end'}, short.format(v)));
+  const every = Math.ceil(ms.length / Math.max(1, Math.floor((right - left) / 58)));
+  ms.forEach((m, i) => {
+    const mid = left + slot * (i + .5);
+    if ((ms.length - 1 - i) % every === 0) svg.append(s('text', {x: mid, y: H - 6, 'text-anchor': 'middle'}, tickMonth(m.month)));
+    ['revenue', 'expenses'].forEach((k, j) => { const h = base - y(m[k]), q = Math.min(4, w / 2, h); svg.append(s('path', {d: `M${j ? mid + 1 : mid - 1 - w},${base}v${-(h - q)}q0,${-q} ${q},${-q}h${w - 2 * q}q${q},0 ${q},${q}v${h - q}z`, style: `fill:var(--${j ? 'exp' : 'rev'})`})); });
+  });
+  ms.forEach((m, i) => {
+    const hit = s('rect', {x: left + slot * i, y: 0, width: slot, height: H, fill: 'transparent'});
+    hit.onpointerenter = hit.onpointerdown = () => {
+      tip.replaceChildren(el('b', '', longMonth(m.month)), el('div', '', 'Revenue ' + usd.format(m.revenue)), el('div', '', 'Expenses ' + usd.format(m.expenses))); tip.hidden = false;
+      tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, left + slot * (i + .5) - tip.offsetWidth / 2)) + 'px';
+    };
+    svg.append(hit);
+  });
+  svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') tip.hidden = true; };
+  box.replaceChildren(svg, tip);
+}
+function drawFiles() {
+  $('list').replaceChildren(...[...statements].sort((a, b) => a.month < b.month ? 1 : a.month > b.month ? -1 : a.title < b.title ? -1 : 1).map((s) => {
+    const row = el('div', 'stmt'), info = el('div'), b = el('button', 'btn quiet', 'Remove'); b.type = 'button';
+    info.append(el('div', '', `${s.title}, ${longMonth(s.month)}`), el('div', 's', `${s.rows.length} transactions`));
+    b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Remove'; }, 4000); return; }
+      b.disabled = true;
+      try { await db.doc('statements/' + s.id).delete(); say(`${s.title}, ${longMonth(s.month)} was removed.`); } catch { b.disabled = false; say("That statement couldn't be removed. Try again."); }
+    };
+    row.append(info, b); return row;
+  }));
+}
+function say(text) { $('msg').textContent = text || ''; $('msg').hidden = !text; }
+function draw() {
+  const ready = statements !== null, some = ready && data.months.length > 0;
+  $('add').disabled = !db || !ready || !namesReady || busy; $('add').textContent = busy ? 'Reading…' : 'Add statements';
+  $('load-box').hidden = !ready || (some && tab !== 'files'); $('wait').hidden = ready; $('empty').hidden = !ready || some;
+  for (const [t, id] of [['month', 't-month'], ['all', 't-all'], ['files', 't-files']]) {
+    $(t).hidden = !some || tab !== t; $(id).setAttribute('aria-selected', tab === t); $(id).tabIndex = tab === t ? 0 : -1;
+  }
+  if (some) ({month: drawMonth, all: drawAll, files: drawFiles})[tab]();
+}
+
+/* ---- adding statements ---- */
+async function read(file) {
+  const lines = await readPdf(file), known = parseKnown(lines);
+  if (known) { if (!known.rows.length) throw {say: 'No transactions were found in this statement.'}; return known; }
+  throw {say: 'Only ECU statements can be read in this app. For another bank, ask Claude to turn the statement into a file you can load here.'};
+}
+async function add(files) {
+  busy = true; say(''); draw();
+  for (const file of files) {
+    const entry = {key: Math.random().toString(36).slice(2), file: file.name};
+    try { Object.assign(entry, await read(file)); } catch (e) { entry.error = e?.say || "This file couldn't be read."; }
+    if (entry.id) pending = pending.filter((p) => p.id !== entry.id);
+    pending.push(entry);
+  }
+  busy = false; draw(); review();
+}
+const failing = (p) => (p.checks || []).filter(([, got, want]) => !(Math.abs(got - want) < 0.005));
+function review() {
+  const box = $('review'); box.hidden = !pending.length;
+  const known = new Set((statements || []).flatMap((s) => s.rows.map((r) => r.merchant)));
+  const good = pending.filter((p) => p.rows);
+  const cards = pending.map((p) => {
+    const c = el('div', 'card'), drop = el('button', 'btn quiet', 'Leave out'); drop.type = 'button';
+    drop.disabled = asking; drop.onclick = () => { pending = pending.filter((x) => x !== p); review(); };
+    if (!p.rows) {
+      c.append(el('h2', '', p.file));
+      if (p.error) c.append(el('p', 'bad', p.error));
+      const acts = el('div', 'acts');
+      acts.append(drop); c.append(acts); return c;
+    }
+    const sum = (t) => usd.format(cents(p.rows.filter((r) => r.type === t).reduce((s, r) => s + r.amount, 0))), bad = failing(p);
+    c.append(el('h2', '', `${p.title}, ${longMonth(p.month)}`), el('p', '', `${p.rows.length} transactions. Revenue ${sum('revenue')}, expenses ${sum('expense')}.`));
+    if (bad.length) for (const [label, got, want] of bad) c.append(el('p', 'bad', Number.isNaN(want) ? `${label}: the statement's own total wasn't found, so this couldn't be checked.` : `${label}: read ${got}, but the statement says ${want}. Something may be missing.`));
+    else c.append(el('p', 'good', p.checks.length ? "Matches the statement's own totals." : ''));
+    if (!p.checks.length) c.append(el('p', 'bad', 'This statement printed no totals to check against, so look over the transactions.'));
+    if (statements.some((s) => s.id === p.id)) c.append(el('p', 's', 'Replaces the copy that is already loaded.'));
+    const d = el('details'), ul = el('ul', 'lines'); d.append(el('summary', '', 'See the transactions'), ul);
+    ul.append(...p.rows.map((r) => { const li = el('li'); li.append(el('span', '', `${day(r.date)}, ${r.merchant}`), el('span', '', usd.format(r.amount)), el('span', 's', `${r.type}: ${r.description}`)); return li; }));
+    c.append(d); const acts = el('div', 'acts'); acts.append(drop); c.append(acts); return c;
+  });
+  const fresh = [...new Map(good.flatMap((p) => p.rows.filter((r) => r.auto && r.type !== 'transfer' && !known.has(r.merchant) && !names[r.merchant]).map((r) => [r.merchant, r.description])))];
+  if (fresh.length) {
+    const c = el('div', 'card'), grid = el('div', 'names');
+    c.append(el('h2', '', 'New names'), el('p', 's', 'Change any that look odd. Give two the same name to group them.'), grid);
+    fresh.forEach(([name, desc], i) => { const l = el('label', '', desc), inp = el('input'); inp.type = 'text'; inp.id = 'name-' + i; inp.maxLength = 60; inp.value = draft[name] ?? name; inp.oninput = () => { draft[name] = inp.value; }; l.append(inp); grid.append(l); });
+    cards.push(c);
+  }
+  const acts = el('div', 'acts');
+  if (good.length) { const b = el('button', 'btn', good.some((p) => failing(p).length) ? 'Save anyway' : good.length === 1 ? 'Save statement' : `Save ${good.length} statements`); b.type = 'button'; b.disabled = asking; b.onclick = () => save(good, fresh.map(([n]) => n), b); acts.append(b); }
+  const no = el('button', 'btn quiet', 'Cancel'); no.type = 'button'; no.disabled = asking; no.onclick = () => { pending = []; draft = {}; review(); }; acts.append(no);
+  box.replaceChildren(...cards, acts);
+}
+let draft = {};
+async function save(list, fresh, button) {
+  button.disabled = true; button.textContent = 'Saving…';
+  try {
+    const next = {...names}; for (const n of fresh) { const v = (draft[n] ?? n).trim(); if (v && v !== n) next[n] = v; }
+    if (JSON.stringify(next) !== JSON.stringify(names)) await db.doc('settings/names').set({map: Object.entries(next).map(([from, to]) => ({from, to}))});
+    for (const p of list) {
+      await db.doc('statements/' + p.id).set({title: p.title, issuer: p.issuer, kind: p.kind, month: p.month, addedAt: new Date().toISOString(),
+        rows: p.rows.map(({date, merchant, type, amount, description, unlisted, auto}) => ({date, merchant, type, amount, description, ...(unlisted ? {unlisted} : {}), ...(auto ? {auto} : {})}))});
+      pending = pending.filter((x) => x !== p);
+    }
+    draft = {}; picked = list.map((p) => p.month).sort().at(-1); tab = 'month'; opened.clear();
+    say(list.length === 1 ? `${list[0].title}, ${longMonth(list[0].month)} was added.` : `${list.length} statements were added.`); draw();
+  } catch (e) { say(e?.code === 'quota_exceeded' ? 'The app is out of storage, so the rest was not saved.' : "Saving didn't finish. What's still listed below was not saved. Try again."); }
+  review();
+}
+
+/* ---- backup ---- */
+const lastBackup = () => { let d; try { d = localStorage.getItem('backup'); } catch {} $('last-backup').textContent = d ? 'Last backup: ' + fullDay(d) : 'No backup saved yet.'; };
+$('export').onclick = async () => {
+  const now = new Date(), stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const file = new File([JSON.stringify({app: 'spending', version: 1, docs: await localDocs()})], `spending-backup-${stamp}.json`, {type: 'application/json'});
+  try {
+    if (navigator.canShare?.({files: [file]})) await navigator.share({files: [file]});
+    else { const a = el('a'), url = URL.createObjectURL(file); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+    try { localStorage.setItem('backup', stamp); } catch {} lastBackup();
+  } catch (e) { if (e?.name !== 'AbortError') say("The backup couldn't be saved. Try again."); }
+};
+$('import').onclick = () => $('backup-file').click();
+$('backup-file').onchange = async () => {
+  const f = $('backup-file').files[0]; $('backup-file').value = ''; if (!f) return;
+  const okRow = (r) => /^\d{4}-\d\d-\d\d$/.test(r?.date) && typeof r.merchant === 'string' && typeof r.description === 'string' && Number.isFinite(r.amount) && ['expense', 'revenue', 'transfer'].includes(r.type);
+  let docs;
+  try {
+    const d = JSON.parse(await f.text()); if (d?.app !== 'spending') throw 0;
+    docs = Object.entries(d.docs).filter(([k]) => /^statements\/[a-z0-9-]+$/.test(k) || k === 'settings/names');
+    if (!docs.length || !docs.every(([k, v]) => k === 'settings/names' ? Array.isArray(v.map) : /^\d{4}-\d\d$/.test(v.month) && typeof v.title === 'string' && Array.isArray(v.rows) && v.rows.every(okRow))) throw 0;
+  } catch { return say("That file isn't a Spending backup, so nothing was changed."); }
+  try {
+    const mine = Object.entries(names).map(([from, to]) => ({from, to}));
+    await localPut(docs.map(([k, v]) => [k, k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
+    const n = docs.filter(([k]) => k !== 'settings/names').length; say(`${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.`);
+  } catch { say("The file couldn't be loaded, so nothing was changed."); }
+};
+lastBackup();
+
+/* ---- start ---- */
+$('add').onclick = () => $('file').click();
+$('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; if (f.length) add(f); };
+$('picker').onchange = () => { picked = $('picker').value; drawMonth(); };
+const order = ['month', 'all', 'files'], tabId = {month: 't-month', all: 't-all', files: 't-files'};
+order.forEach((t, i) => {
+  $(tabId[t]).onclick = () => { tab = t; draw(); };
+  $(tabId[t]).onkeydown = (e) => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = order[(i + d + 3) % 3]; draw(); $(tabId[tab]).focus(); } };
+});
+let width = 0; const ro = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== width) { width = w; drawChart(); } }); ro.observe($('chart'));
+
+const start = async (s) => {
+  if (s) { ({tab = 'month', picked = null, pending = [], draft = {}} = s); }
+  draw();
+  db = await window.claude?.use?.('db') ?? null;
+  if (!db) { $('wait').textContent = 'This device is not letting the app store data. Private browsing may be on.'; return; }
+  const slow = setTimeout(() => say("Your statements can't be reached right now. Still trying."), 10000);
+  const lost = () => { clearTimeout(slow); db = null; $('wait').textContent = 'Your statements could not be loaded.'; say('The connection to your statements was lost. Close the app and open it again.'); draw(); };
+  db.collection('statements').onSnapshot((q) => {
+    if (!q.metadata.fromCache) { clearTimeout(slow); if ($('msg').textContent.startsWith("Your statements can't be reached")) say(''); }
+    if (q.metadata.fromCache && q.empty) return;
+    statements = q.docs.map((d) => ({id: d.id, ...d.data()})).filter((d) => Array.isArray(d.rows)); compute(); draw(); if (pending.length && !$('review').childElementCount) review();
+  }, lost);
+  db.doc('settings/names').onSnapshot((d) => {
+    if (d.metadata.fromCache && !d.exists) return;
+    if (!d.metadata.fromCache) namesReady = true;
+    names = Object.fromEntries((d.data()?.map || []).map((x) => [x.from, x.to])); compute(); draw();
+  }, lost);
+};
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({tab, picked, pending, draft}));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
