@@ -1,7 +1,7 @@
 // Keeps everything in this device's own storage. Nothing here talks to a server.
 {
 const open = new Promise((ok, no) => {
-  const r = indexedDB.open('spending', 1);
+  const r = indexedDB.open('spending', 1); // the app's first name: changing it would lose what people have saved
   r.onupgradeneeded = () => r.result.createObjectStore('docs');
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });

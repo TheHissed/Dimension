@@ -1,4 +1,4 @@
-# Spending
+# Dimension
 
 A small spending dashboard that installs on an iPhone or iPad home screen and works offline.
 

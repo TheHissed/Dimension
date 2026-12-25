@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Spending</title>
+<title>Dimension</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Spending">
-<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Dimension">
+<meta name="theme-color" content="#f3f2ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d20" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f7f7f5,#121212);--panel:light-dark(#ffffff,#191919);--ink:light-dark(#191919,#efefef);--mute:light-dark(#666666,#9c9c9c);--line:light-dark(#dededa,#363636);--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);--c5:light-dark(#ee7fac,#e24d8b);--c6:light-dark(#008a17,#0aac23);--c7:light-dark(#6a4ce2,#9887ef);--c8:light-dark(#ec4647,#eb6263);--c0:light-dark(#b5b5b0,#6a6a6a);--cx:light-dark(#6f6f6b,#a5a5a5);--rev:light-dark(#257de0,#338ced);--exp:light-dark(#f47230,#e76624);--good:light-dark(#08701a,#3fc455);--bad:light-dark(#b72b2c,#f08182);--warn:light-dark(#a86a00,#fbb315)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ff,#0f0d20);--panel:light-dark(#ffffff,#1b1836);--ink:light-dark(#1d1842,#eeecff);--mute:light-dark(#5d5885,#aaa6d0);--line:light-dark(#d8d6f1,#3b3767);--c1:light-dark(#641ace,#8149f5);--c2:light-dark(#319cfc,#41a1fb);--c3:light-dark(#f02383,#ed1c80);--c4:light-dark(#6a77ff,#7584fe);--c5:light-dark(#cd1aa5,#b20d8f);--c6:light-dark(#1ebde3,#01a2c5);--c7:light-dark(#a53be1,#9222cc);--c8:light-dark(#00b0a2,#13b5a7);--c0:light-dark(#b3b1cf,#6a668f);--cx:light-dark(#6b6790,#aeaace);--rev:light-dark(#319cfc,#41a1fb);--exp:light-dark(#641ace,#8149f5);--title:light-dark(#641ace,#b79cff);--title2:light-dark(#1f5fd0,#6cb6ff);--brand:linear-gradient(100deg,#6a1fd6,#2361d9);--good:light-dark(#08701a,#3fc455);--bad:light-dark(#b72b2c,#f08182);--warn:light-dark(#a86a00,#fbb315)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -21,18 +21,18 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,
 main{max-width:960px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:18px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1,.v{font-family:ui-serif,"New York",Georgia,serif;font-weight:400}
-h1{margin:0;font-size:32px;line-height:1.1}
+h1{margin:0;font-size:32px;line-height:1.1;padding-bottom:2px;background:linear-gradient(100deg,var(--title),var(--title2));-webkit-background-clip:text;background-clip:text;color:transparent}
 h2{margin:0 0 8px;font-size:18px;line-height:1.3}
 p{margin:0}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.btn{min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:10px;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn{min-height:44px;padding:0 18px;border:1px solid transparent;border-radius:10px;background:var(--brand) border-box;color:#fff;cursor:pointer}
 .btn.quiet{background:none;color:var(--ink);border-color:var(--line)}
 .btn:disabled{opacity:.45;cursor:default}
 select,input[type=text]{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
 .tabs button{min-height:44px;padding:0 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);cursor:pointer}
-.tabs [aria-selected=true]{color:var(--ink);border-color:var(--ink);font-weight:600}
+.tabs [aria-selected=true]{color:var(--title);border-color:var(--title);font-weight:600}
 .page{display:grid;gap:18px}
 .pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
@@ -77,10 +77,10 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 .names input{color:var(--ink);width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 #review{display:grid;gap:14px}
-#review .card{border-color:var(--ink)}
+#review .card{border-color:var(--title)}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{min-height:44px;padding:0 16px;border:0;background:var(--panel);cursor:pointer}
-.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg [aria-pressed=true]{background:var(--brand);color:#fff}
 .seg :focus-visible{outline-offset:-4px;outline-color:currentColor}
 .pie{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 28px;align-items:center;margin-top:12px}
 #pie{display:block;width:100%;max-width:300px;margin:0 auto}
@@ -101,7 +101,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 </head>
 <body>
 <main>
-  <header><h1>Spending</h1>
+  <header><h1>Dimension</h1>
     <button class="btn" id="add" type="button" disabled>Add statements</button>
     <input id="file" type="file" multiple hidden></header>
   <p class="note" id="msg" role="status" hidden></p>

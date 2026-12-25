@@ -325,7 +325,7 @@ async function save(list, fresh, button) {
 const lastBackup = () => { let d; try { d = localStorage.getItem('backup'); } catch {} $('last-backup').textContent = d ? 'Last backup: ' + fullDay(d) : 'No backup saved yet.'; };
 $('export').onclick = async () => {
   const now = new Date(), stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const file = new File([JSON.stringify({app: 'spending', version: 1, docs: await localDocs()})], `spending-backup-${stamp}.json`, {type: 'application/json'});
+  const file = new File([JSON.stringify({app: 'spending', version: 1, docs: await localDocs()})], `dimension-backup-${stamp}.json`, {type: 'application/json'});
   try {
     if (navigator.canShare?.({files: [file]})) await navigator.share({files: [file]});
     else { const a = el('a'), url = URL.createObjectURL(file); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
@@ -342,7 +342,7 @@ async function load(f) {
     const d = JSON.parse(await f.text()); if (d?.app !== 'spending') throw 0;
     docs = Object.entries(d.docs).filter(([k]) => /^statements\/[a-z0-9-]+$/.test(k) || k === 'settings/names');
     if (!docs.length || !docs.every(([k, v]) => k === 'settings/names' ? Array.isArray(v.map) : /^\d{4}-\d\d$/.test(v.month) && typeof v.title === 'string' && Array.isArray(v.rows) && v.rows.every(okRow))) throw 0;
-  } catch { return say("That file isn't a Spending backup, so nothing was changed."); }
+  } catch { return say("That file isn't a Dimension backup, so nothing was changed."); }
   try {
     const mine = Object.entries(names).map(([from, to]) => ({from, to}));
     await localPut(docs.map(([k, v]) => [k, k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
