@@ -48,10 +48,10 @@ async function readPdf(file) {
       r.parts.sort((a, b) => a.x - b.x);
       let text = '', end = null;
       for (const q of r.parts) { text += (end === null || q.x - end < 0.8 ? '' : ' ') + q.s; end = q.end; }
-      lines.push({text: text.replace(/\s+/g, ' ').trim(), x: r.parts[0].x, cols: r.parts.map((q) => q.x)});
+      lines.push({text: text.replace(/\s+/g, ' ').trim(), x: r.parts[0].x, cols: r.parts.map((q) => q.x), parts: r.parts});
     }
   }
-  if (lines.length < 5) throw {say: 'This PDF is a scan with no readable text. Download the statement as a PDF from your bank instead.'};
+  if (lines.length < 5) throw {say: "This PDF is a scan or photo, so it has no text the app can read. Download the statement from your bank's website instead, as a PDF, CSV or QFX file."};
   return lines;
 }
 

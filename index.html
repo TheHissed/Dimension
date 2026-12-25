@@ -65,6 +65,13 @@ td.d{white-space:nowrap}
 summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 .stmt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:12px 0}
 .stmt+.stmt{border-top:1px solid var(--line)}
+.fix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 0 14px}
+.fix label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.fix input,.fix select{width:100%;color:var(--ink);min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px}
+.fix .wide{grid-column:1/-1}
+.edit{width:100%;padding:8px 0;border:0;background:none;text-align:left;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;min-height:44px}
+.edit>:nth-child(3){grid-column:1/-1;overflow-wrap:anywhere}
+.lines .has{display:block;padding:0}
 .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-top:8px}
 .names label{display:grid;gap:4px;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .names input{color:var(--ink);width:100%}
@@ -96,7 +103,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 <main>
   <header><h1>Spending</h1>
     <button class="btn" id="add" type="button" disabled>Add statements</button>
-    <input id="file" type="file" accept="application/pdf,.pdf,application/json,.json" multiple hidden></header>
+    <input id="file" type="file" multiple hidden></header>
   <p class="note" id="msg" role="status" hidden></p>
   <section id="review" aria-label="Check before saving" hidden></section>
   <div class="tabs" role="tablist" aria-label="View">
@@ -106,7 +113,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
     <button type="button" role="tab" id="t-files" aria-controls="files">Statements</button>
   </div>
   <p id="wait">Loading your statements…</p>
-  <section id="empty" class="card" hidden><h2>Add your first statements</h2><p>Your revenue, expenses, net and top merchants fill in below once this device has data. Load a backup file, or add your statement PDFs.</p>
+  <section id="empty" class="card" hidden><h2>Add your first statements</h2><p>Your revenue, expenses, net and top merchants fill in below once this device has data. Load a backup file, or add statements from your bank or card as PDF, CSV or QFX files.</p>
     <div class="acts"><button class="btn" id="import" type="button">Load a backup</button><button class="btn quiet" id="add-first" type="button">Add statements</button></div></section>
   <input id="backup-file" type="file" hidden>
 
@@ -152,6 +159,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 </main>
 <script src="local.js"></script>
 <script src="parse.js"></script>
+<script src="reader.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

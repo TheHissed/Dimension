@@ -173,44 +173,117 @@ function draw() {
 
 /* ---- adding statements ---- */
 async function read(file) {
+  if (/\.(csv|tsv|txt|ofx|qfx|qbo)$/i.test(file.name) || /csv/.test(file.type)) {
+    const text = await file.text(); return /<(OFX|STMTTRN)>/i.test(text) ? parseOfx(text) : parseCsv(text, file.name);
+  }
   const lines = await readPdf(file), known = parseKnown(lines);
-  if (known) { if (!known.rows.length) throw {say: 'No transactions were found in this statement.'}; return known; }
-  throw {say: 'Only ECU statements can be read in this app. For another bank, ask Claude to turn the statement into a file you can load here.'};
+  if (known) { if (!known.rows.length) throw {say: 'No transactions were found in this statement.'}; return [known]; }
+  return parseTruist(lines) || [parseAny(lines)];
 }
 async function add(files) {
   busy = true; say(''); draw();
   for (const file of files) {
-    const entry = {key: Math.random().toString(36).slice(2), file: file.name};
-    try { Object.assign(entry, await read(file)); } catch (e) { entry.error = e?.say || "This file couldn't be read."; }
-    if (entry.id) pending = pending.filter((p) => p.id !== entry.id);
-    pending.push(entry);
+    let found;
+    try { found = await read(file); } catch (e) { if (!e?.say) console.error(e); found = [{error: e?.say || "This file couldn't be read."}]; }
+    for (const f of found) { const entry = {...f, file: file.name}; if (entry.rows) pending = pending.filter((p) => !p.rows || idFor(p) !== idFor(entry)); pending.push(entry); }
   }
   busy = false; draw(); review();
 }
-const failing = (p) => (p.checks || []).filter(([, got, want]) => !(Math.abs(got - want) < 0.005));
-function review() {
-  const box = $('review'); box.hidden = !pending.length;
-  const known = new Set((statements || []).flatMap((s) => s.rows.map((r) => r.merchant)));
-  const good = pending.filter((p) => p.rows);
-  const cards = pending.map((p) => {
-    const c = el('div', 'card'), drop = el('button', 'btn quiet', 'Leave out'); drop.type = 'button';
-    drop.disabled = asking; drop.onclick = () => { pending = pending.filter((x) => x !== p); review(); };
-    if (!p.rows) {
-      c.append(el('h2', '', p.file));
-      if (p.error) c.append(el('p', 'bad', p.error));
-      const acts = el('div', 'acts');
-      acts.append(drop); c.append(acts); return c;
+const failing = (p) => p.edited || p.generic ? (p.rows.length && balances(p).ok !== false ? [] : [['Balance', 0, 0]]) : (p.checks || []).filter(([, got, want]) => !(Math.abs(got - want) < 0.005));
+let editing = null; // the row whose fields are open, with a function that applies them
+const rowKey = (r) => r.date + '|' + Math.abs(r.amount).toFixed(2);
+
+function verdict(p) {
+  const out = [], bad = failing(p), add = (cls, text) => out.push(el('p', cls, text));
+  if (p.edited || p.generic) {
+    const b = balances(p);
+    if (!p.rows.length) add('bad', 'There are no transactions left.');
+    else if (b.ok) add('good', "Matches the statement's own balances.");
+    else if (b.found) add('bad', `The statement goes from ${usd.format(b.open)} to ${usd.format(b.close)}, but these transactions lead to ${usd.format(b.got)}. Something is missing or has the wrong type, so check the list below.`);
+    else add(p.download ? 's' : 'bad', p.download ? 'A downloaded file has no balances to check against.' : p.generic ? "The statement's opening and closing balances weren't found, so look over the transactions." : 'You changed this by hand, so it is no longer checked against the statement.');
+  } else if (bad.length) for (const [label, got, want] of bad) add('bad', Number.isNaN(want) ? `${label}: the statement's own total wasn't found, so this couldn't be checked.` : `${label}: read ${got}, but the statement says ${want}. Something may be missing.`);
+  else if (p.checks.length) add('good', "Matches the statement's own totals.");
+  else add('bad', 'This statement printed no totals to check against, so look over the transactions.');
+  const old = statements.find((s) => s.id === idFor(p));
+  if (old) {
+    const now = new Map(); for (const r of p.rows) now.set(rowKey(r), (now.get(rowKey(r)) || 0) + 1);
+    const lost = old.rows.filter((r) => { const n = now.get(rowKey(r)) || 0; now.set(rowKey(r), n - 1); return n < 1; }).length;
+    add(lost ? 'bad' : 's', 'Replaces the copy that is already loaded.' + (lost ? ` ${lost} of its transactions ${lost === 1 ? 'is' : 'are'} not in this file and will be removed.` : ''));
+  }
+  const mine = new Set(p.rows.map(rowKey)), others = [...statements.filter((s) => s.id !== idFor(p)), ...pending.filter((x) => x.rows && x !== p)];
+  const twin = mine.size >= 2 && others.find((s) => { const has = new Set(s.rows.map(rowKey)); return [...mine].filter((k) => has.has(k)).length >= mine.size * 0.6; });
+  if (twin) add('bad', `Most of these are also in ${twin.title}, ${longMonth(twin.month)}. Keep only one of them, or they will count twice.`);
+  return out;
+}
+
+function editor(p, r, isNew) {
+  const box = el('div', 'fix'), field = (label, e, cls) => { const l = el('label', cls, label); l.append(e); box.append(l); return e; }, input = (type, value) => { const i = el('input'); i.type = type; i.value = value; return i; };
+  const date = field('Date', input('date', r.date)), amount = field('Amount', input('text', r.amount ? r.amount.toFixed(2) : '')), name = field('Name', input('text', r.merchant), 'wide'), type = el('select');
+  amount.inputMode = 'text'; name.maxLength = 60;
+  type.append(new Option('Expense', 'expense'), new Option('Revenue', 'revenue'), new Option("Transfer, doesn't count", 'transfer')); type.value = r.type; field('Type', type, 'wide');
+  const wrong = el('p', 'bad wide'); wrong.hidden = true;
+  const apply = () => {
+    const v = Number(amount.value.replace(/[$,\s]/g, '').replace('−', '-')), n = name.value.trim(), d = date.value;
+    const why = !/^\d{4}-\d\d-\d\d$/.test(d) ? 'Enter a date.' : !v ? 'Enter an amount, such as 12.50.' : !n ? 'Enter a name.' : '';
+    if (why) { wrong.textContent = why; wrong.hidden = false; wrong.scrollIntoView({block: 'center'}); return false; }
+    if (isNew || d !== r.date || cents(v) !== r.amount || n !== r.merchant || type.value !== r.type) {
+      if (n !== r.merchant || type.value !== r.type) { delete r.unlisted; }
+      if (n !== r.merchant) delete r.auto;
+      if (type.value === 'transfer' && r.type !== 'transfer' && r.out === undefined) r.out = r.type === 'expense' && r.amount > 0;
+      Object.assign(r, {date: d, amount: type.value === 'expense' ? cents(v) : Math.abs(cents(v)), merchant: n, type: type.value}); if (!r.description) r.description = n;
+      if (isNew) p.rows.push(r);
+      p.rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); p.edited = true;
     }
-    const sum = (t) => usd.format(cents(p.rows.filter((r) => r.type === t).reduce((s, r) => s + r.amount, 0))), bad = failing(p);
-    c.append(el('h2', '', `${p.title}, ${longMonth(p.month)}`), el('p', '', `${p.rows.length} transactions. Revenue ${sum('revenue')}, expenses ${sum('expense')}.`));
-    if (bad.length) for (const [label, got, want] of bad) c.append(el('p', 'bad', Number.isNaN(want) ? `${label}: the statement's own total wasn't found, so this couldn't be checked.` : `${label}: read ${got}, but the statement says ${want}. Something may be missing.`));
-    else c.append(el('p', 'good', p.checks.length ? "Matches the statement's own totals." : ''));
-    if (!p.checks.length) c.append(el('p', 'bad', 'This statement printed no totals to check against, so look over the transactions.'));
-    if (statements.some((s) => s.id === p.id)) c.append(el('p', 's', 'Replaces the copy that is already loaded.'));
-    const d = el('details'), ul = el('ul', 'lines'); d.append(el('summary', '', 'See the transactions'), ul);
-    ul.append(...p.rows.map((r) => { const li = el('li'); li.append(el('span', '', `${day(r.date)}, ${r.merchant}`), el('span', '', usd.format(r.amount)), el('span', 's', `${r.type}: ${r.description}`)); return li; }));
-    c.append(d); const acts = el('div', 'acts'); acts.append(drop); c.append(acts); return c;
-  });
+    editing = null; return true;
+  };
+  const acts = el('div', 'acts wide'), done = el('button', 'btn', isNew ? 'Add' : 'Done'), gone = el('button', 'btn quiet', isNew ? 'Cancel' : 'Delete'); done.type = gone.type = 'button';
+  done.onclick = () => { if (apply()) review(); };
+  gone.onclick = () => { if (!isNew) { p.rows = p.rows.filter((x) => x !== r); p.edited = true; } editing = null; review(); };
+  acts.append(done, gone); box.append(el('p', 's wide', 'For a refund, choose Expense and put a minus before the amount.'), wrong, acts); editing.apply = apply; return box;
+}
+
+function entryCard(p) {
+  const c = el('div', 'card'), drop = el('button', 'btn quiet', 'Leave out'); drop.type = 'button';
+  drop.disabled = asking; drop.onclick = () => { pending = pending.filter((x) => x !== p); if (editing?.p === p) editing = null; review(); };
+  const acts = el('div', 'acts'); acts.append(drop);
+  if (!p.rows) { c.append(el('h2', '', p.file)); if (p.error) c.append(el('p', 'bad', p.error)); c.append(acts); return c; }
+  const sum = (t) => usd.format(cents(p.rows.filter((r) => r.type === t).reduce((s, r) => s + r.amount, 0))), head = el('h2', '', `${p.title}, ${longMonth(p.month)}`), notes = el('div');
+  notes.append(...verdict(p));
+  c.append(head, el('p', '', `${p.rows.length} ${p.rows.length === 1 ? 'transaction' : 'transactions'}. Revenue ${sum('revenue')}, expenses ${sum('expense')}.`), notes);
+  if (p.generic) {
+    const box = el('div', 'fix'), title = el('input'), month = el('input'), kind = el('select'), refresh = () => { head.textContent = `${p.title}, ${longMonth(p.month)}`; notes.replaceChildren(...verdict(p)); };
+    title.type = 'text'; title.maxLength = 60; title.value = p.title; month.type = 'month'; month.value = p.month;
+    title.oninput = () => { if (title.value.trim()) { p.title = title.value.trim(); refresh(); } };
+    month.onchange = () => {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month.value)) return void (month.value = p.month);
+      p.month = month.value;
+      if (!p.sure) { const [y, m] = p.month.split('-').map(Number); for (const r of p.rows) r.date = `${y - (+r.date.slice(5, 7) > m ? 1 : 0)}${r.date.slice(4)}`; return review(); } // the statement printed no year
+      refresh();
+    };
+    kind.append(new Option('Bank account', 'bank'), new Option('Credit card', 'card')); kind.value = p.kind;
+    kind.onchange = () => { p.kind = kind.value; review(); };
+    for (const [label, e, cls] of [['Name of this account', title, 'wide'], ['Statement month', month], ['Kind', kind]]) { const l = el('label', cls, label); l.append(e); box.append(l); }
+    if (!p.sure) box.append(el('p', 'bad wide', "The statement's date wasn't found, so check the month."));
+    c.append(box);
+  }
+  const d = el('details'), ul = el('ul', 'lines'), more = el('button', 'btn quiet', 'Add a transaction'); more.type = 'button';
+  d.open = p.open ??= failing(p).length > 0 || (p.generic && !p.download && !balances(p).found); d.ontoggle = () => { p.open = d.open; };
+  d.append(el('summary', '', 'See or fix the transactions'), ul);
+  const openRow = (r, isNew) => { if (editing?.apply && !editing.apply()) return; editing = {p, r, isNew}; p.open = true; review(); };
+  ul.append(...p.rows.map((r) => {
+    const li = el('li', 'has'); if (editing?.r === r) { li.append(editor(p, r)); return li; }
+    const b = el('button', 'edit'); b.type = 'button'; b.onclick = () => openRow(r);
+    b.append(el('span', '', `${day(r.date)}, ${r.merchant}`), el('span', '', usd.format(r.amount)), el('span', 's', `${r.type}: ${r.description}`)); li.append(b); return li;
+  }));
+  if (editing?.p === p && editing.isNew) { const li = el('li', 'has'); li.append(editor(p, editing.r, true)); ul.append(li); }
+  more.onclick = () => openRow({date: p.rows.at(-1)?.date || p.month + '-01', merchant: '', type: 'expense', amount: 0, description: ''}, true);
+  d.append(more); c.append(d, acts); return c;
+}
+
+function review() {
+  const box = $('review'); box.hidden = !pending.length; if (!pending.length) editing = null;
+  const known = new Set((statements || []).flatMap((s) => s.rows.map((r) => r.merchant)));
+  const good = pending.filter((p) => p.rows), cards = pending.map(entryCard);
   const fresh = [...new Map(good.flatMap((p) => p.rows.filter((r) => r.auto && r.type !== 'transfer' && !known.has(r.merchant) && !names[r.merchant]).map((r) => [r.merchant, r.description])))];
   if (fresh.length) {
     const c = el('div', 'card'), grid = el('div', 'names');
@@ -219,7 +292,15 @@ function review() {
     cards.push(c);
   }
   const acts = el('div', 'acts');
-  if (good.length) { const b = el('button', 'btn', good.some((p) => failing(p).length) ? 'Save anyway' : good.length === 1 ? 'Save statement' : `Save ${good.length} statements`); b.type = 'button'; b.disabled = asking; b.onclick = () => save(good, fresh.map(([n]) => n), b); acts.append(b); }
+  if (good.length) {
+    const b = el('button', 'btn', good.some((p) => failing(p).length) ? 'Save anyway' : good.length === 1 ? 'Save statement' : `Save ${good.length} statements`); b.type = 'button'; b.disabled = asking || good.some((p) => !p.rows.length);
+    b.onclick = () => {
+      if (editing?.apply) { if (editing.apply()) review(); return; } // finish the open row first, so the totals can be seen again
+      if (new Set(good.map(idFor)).size < good.length) return say('Two of these have the same name and month. Rename one, or leave it out.');
+      save(good, fresh.map(([n]) => n), b);
+    };
+    acts.append(b);
+  }
   const no = el('button', 'btn quiet', 'Cancel'); no.type = 'button'; no.disabled = asking; no.onclick = () => { pending = []; draft = {}; review(); }; acts.append(no);
   box.replaceChildren(...cards, acts);
 }
@@ -230,7 +311,7 @@ async function save(list, fresh, button) {
     const next = {...names}; for (const n of fresh) { const v = (draft[n] ?? n).trim(); if (v && v !== n) next[n] = v; }
     if (JSON.stringify(next) !== JSON.stringify(names)) await db.doc('settings/names').set({map: Object.entries(next).map(([from, to]) => ({from, to}))});
     for (const p of list) {
-      await db.doc('statements/' + p.id).set({title: p.title, issuer: p.issuer, kind: p.kind, month: p.month, addedAt: new Date().toISOString(),
+      await db.doc('statements/' + idFor(p)).set({title: p.title, issuer: p.issuer || p.title, kind: p.kind, month: p.month, addedAt: new Date().toISOString(),
         rows: p.rows.map(({date, merchant, type, amount, description, unlisted, auto}) => ({date, merchant, type, amount, description, ...(unlisted ? {unlisted} : {}), ...(auto ? {auto} : {})}))});
       pending = pending.filter((x) => x !== p);
     }
@@ -253,7 +334,7 @@ $('export').onclick = async () => {
 };
 $('import').onclick = $('import-2').onclick = () => $('backup-file').click();
 $('backup-file').onchange = () => { const f = $('backup-file').files[0]; $('backup-file').value = ''; if (f) (isPdf(f) ? add([f]) : load(f)); };
-const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+const isPdf = (f) => !/\.json$/i.test(f.name) && f.type !== 'application/json';
 async function load(f) {
   const okRow = (r) => /^\d{4}-\d\d-\d\d$/.test(r?.date) && typeof r.merchant === 'string' && typeof r.description === 'string' && Number.isFinite(r.amount) && ['expense', 'revenue', 'transfer'].includes(r.type);
   let docs;
