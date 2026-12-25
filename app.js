@@ -38,7 +38,7 @@ function compute() {
 }
 
 /* ---- views ---- */
-const withIcon = (e, name, small) => { e.prepend(iconEl(name, icons[name], small)); return e; };
+const withIcon = (e, name, small) => { const i = iconEl(name, icons[name], small); if (i) e.prepend(i); return e; };
 const BLANK = {revenue: 0, expenses: 0, net: 0, unlisted: 0, cards: new Set(), rows: [], merchants: []};
 function merchants(box, t, scope) {
   if (!t.merchants.length) return box.replaceChildren(el('p', 's', data.months.length ? 'No expenses recorded.' : 'Your top 10 merchants will be listed here.'));
@@ -74,7 +74,7 @@ function drawMonth() {
   unlisted($('m-unlisted'), m); merchants($('m-merchants'), m, m.month);
   $('m-rows').replaceChildren(...m.rows.map((r) => {
     const tr = el('tr'), kind = r.type === 'revenue' ? 'Revenue' : r.type === 'transfer' ? 'Transfer' : r.amount < 0 ? 'Credit' : 'Expense', tone = {Revenue: 'rev', Expense: 'exp'}[kind] || '';
-    tr.append(el('td', 'd', day(r.date)), withIcon(el('td', '', r.merchant), r.merchant, true), el('td', tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
+    tr.append(el('td', 'd', day(r.date)), r.type === 'transfer' && !icons[r.merchant] && !logoOf(r.merchant) ? el('td', '', r.merchant) : withIcon(el('td', '', r.merchant), r.merchant, true), el('td', 'd ' + tone, kind), el('td', 'n ' + tone, usd.format(r.amount))); return tr;
   }));
 }
 function drawAll() {
@@ -153,18 +153,18 @@ function drawIcons() {
   const all = [...new Set(data.rows.filter((r) => r.type !== 'transfer' && !r.unlisted && !/^Check \d+$/.test(r.merchant)).map((r) => r.merchant))].sort((a, b) => a.localeCompare(b));
   const none = all.filter((n) => !icons[n] && !logoOf(n)), mine = all.filter((n) => icons[n]);
   $('icons').hidden = !all.length;
-  $('icons-note').textContent = none.length ? `${none.length} ${none.length === 1 ? 'merchant has' : 'merchants have'} no logo in the app. Tap one to choose its icon.` : 'Every merchant has an icon.';
-  const row = (n) => { const b = el('button', 'pickrow'); b.type = 'button'; b.append(iconEl(n, icons[n]), el('span', '', n), el('span', 's', icons[n] ? 'Change' : 'Choose')); b.onclick = () => chooseIcon(n); return b; };
+  $('icons-note').textContent = none.length ? `${none.length} ${none.length === 1 ? 'merchant has' : 'merchants have'} no logo in the app. Tap one to choose its icon.` : 'Every merchant has been set.';
+  const row = (n) => { const b = el('button', 'pickrow'); b.type = 'button'; b.append(iconEl(n, icons[n]) || el('span'), el('span', '', n), el('span', 's', icons[n] === 'none' ? 'No icon' : icons[n] ? 'Change' : 'Choose')); b.onclick = () => chooseIcon(n); return b; };
   $('icons-list').replaceChildren(...none.map(row), ...(mine.length ? [el('p', 's', 'Chosen by you'), ...mine.map(row)] : []));
 }
 let iconFor = null;
 function chooseIcon(name) {
-  iconFor = name; $('icon-name').textContent = name; $('icon-now').replaceChildren(iconEl(name, icons[name])); $('icon-msg').hidden = true; $('icon-emoji').value = '';
+  iconFor = name; $('icon-name').textContent = name; $('icon-now').replaceChildren(iconEl(name, icons[name]) || ''); $('icon-msg').hidden = true; $('icon-emoji').value = '';
   if (!$('icon-grid').childElementCount) {
     $('icon-grid').append(...SYMBOLS.map((s) => { const b = el('button', '', s + '\uFE0F'); b.type = 'button'; b.onclick = () => setIcon('emoji:' + s + '\uFE0F'); return b; }));
     $('icon-logo').append(new Option('Pick a logo', ''), ...Object.entries(LOGOS).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([k, [n]]) => new Option(n, 'logo:' + k)));
   }
-  $('icon-logo').value = ''; $('icon-reset').hidden = !icons[name]; $('icon-reset').textContent = logoOf(name) ? 'Go back to the logo' : 'Remove this icon';
+  $('icon-logo').value = ''; $('icon-reset').hidden = !icons[name]; $('icon-none').hidden = icons[name] === 'none'; $('icon-reset').textContent = logoOf(name) ? 'Go back to the logo' : 'Undo my choice';
   $('icon-box').showModal(); $('icon-box').scrollTop = 0;
 }
 async function setIcon(v) {
@@ -374,7 +374,7 @@ async function load(f) {
     const mine = Object.entries(names).map(([from, to]) => ({from, to}));
     const put = (o) => Object.entries(o).map(([name, icon]) => ({name, icon}));
     await localPut(docs.map(([k, v]) => [k, k === 'settings/icons' ? {map: put({...icons, ...Object.fromEntries(v.map.filter((x) => typeof x?.name === 'string' && goodIcon(x.icon)).map((x) => [x.name, x.icon]))})} : k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
-    const n = docs.filter(([k]) => !k.startsWith('settings/')).length; say(`${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.`);
+    const n = docs.filter(([k]) => !k.startsWith('settings/')).length; say(n ? `${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.` : 'Your icons and names were loaded. Your statements were not changed.');
   } catch { say("The file couldn't be loaded, so nothing was changed."); }
 }
 lastBackup();
@@ -382,6 +382,7 @@ lastBackup();
 /* ---- start ---- */
 $('icon-close').onclick = () => $('icon-box').close();
 $('icon-reset').onclick = () => setIcon(null);
+$('icon-none').onclick = () => setIcon('none');
 $('icon-use').onclick = () => { const s = [...new Intl.Segmenter().segment($('icon-emoji').value.trim())].slice(0, 2).map((x) => x.segment).join(''); if (s) setIcon('emoji:' + s); };
 $('icon-logo').onchange = () => { if ($('icon-logo').value) setIcon($('icon-logo').value); };
 $('icon-photo').onclick = () => $('icon-file').click();

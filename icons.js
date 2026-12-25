@@ -11,8 +11,10 @@ function logoOf(name) {
 }
 const SHOP_SIGN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7a76a8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 10v10h16V10M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/></svg>';
 const svgUrl = (s) => 'data:image/svg+xml,' + encodeURIComponent(s);
-const goodIcon = (v) => typeof v === 'string' && (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{20,200000}$/.test(v) || (/^logo:/.test(v) && Object.hasOwn(LOGOS, v.slice(5))) || /^emoji:.{1,16}$/su.test(v));
+const goodIcon = (v) => typeof v === 'string' && (v === 'none' || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]{20,200000}$/.test(v) || (/^logo:/.test(v) && Object.hasOwn(LOGOS, v.slice(5))) || /^emoji:.{1,16}$/su.test(v));
+// Null when the person wants no icon for this merchant.
 function iconEl(name, mine, small) {
+  if (mine === 'none') return null;
   const v = goodIcon(mine) ? mine : null, k = v ? v.startsWith('logo:') && v.slice(5) : logoOf(name), cls = 'logo' + (small ? ' small' : '');
   if (v?.startsWith('emoji:')) { const s = document.createElement('span'); s.className = cls; s.textContent = v.slice(6); s.setAttribute('aria-hidden', 'true'); return s; }
   const i = document.createElement('img'); i.className = cls + (v || k ? '' : ' none'); i.alt = ''; i.src = k ? svgUrl(LOGOS[k][2]) : v || svgUrl(SHOP_SIGN); return i;
