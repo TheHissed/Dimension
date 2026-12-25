@@ -78,7 +78,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
 <main>
   <header><h1>Spending</h1>
     <button class="btn" id="add" type="button" disabled>Add statements</button>
-    <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden></header>
+    <input id="file" type="file" accept="application/pdf,.pdf,application/json,.json" multiple hidden></header>
   <p class="note" id="msg" role="status" hidden></p>
   <section id="review" aria-label="Check before saving" hidden></section>
   <div class="tabs" role="tablist" aria-label="View">
@@ -87,8 +87,9 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
     <button type="button" role="tab" id="t-files" aria-controls="files">Statements</button>
   </div>
   <p id="wait">Loading your statements…</p>
-  <div class="acts" id="load-box" hidden><button class="btn quiet" id="import" type="button">Load a backup</button><input id="backup-file" type="file" accept="application/json,.json" hidden></div>
-  <section id="empty" class="card" hidden><h2>No statements yet</h2><p>Tap Add statements and choose the PDF statements for a month. You can check what was read before anything is saved.</p></section>
+  <section id="empty" class="card" hidden><h2>Add your first statements</h2><p>Your revenue, expenses, net and top merchants fill in below once this device has data. Load a backup file, or add your statement PDFs.</p>
+    <div class="acts"><button class="btn" id="import" type="button">Load a backup</button><button class="btn quiet" id="add-first" type="button">Add statements</button></div></section>
+  <input id="backup-file" type="file" hidden>
 
   <section class="page" id="month" role="tabpanel" aria-labelledby="t-month" hidden>
     <div class="pick"><select id="picker" aria-label="Month"></select><p>Top merchant: <b id="m-lead"></b></p></div>
@@ -120,7 +121,7 @@ summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}
   <section class="page" id="files" role="tabpanel" aria-labelledby="t-files" hidden>
     <div class="card"><h2>Loaded statements</h2><p class="s">Adding the same statement again replaces it, so nothing is counted twice.</p><div id="list"></div></div>
     <div class="card" id="backup"><h2>Backup</h2><p>Your statements are stored only on this device. Deleting the app deletes them, so save a backup after adding a month.</p><p class="s" id="last-backup"></p>
-      <div class="acts"><button class="btn quiet" id="export" type="button">Save a backup</button></div></div>
+      <div class="acts"><button class="btn quiet" id="export" type="button">Save a backup</button><button class="btn quiet" id="import-2" type="button">Load a backup</button></div></div>
   </section>
 </main>
 <script src="local.js"></script>

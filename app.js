@@ -38,8 +38,9 @@ function compute() {
 }
 
 /* ---- views ---- */
+const BLANK = {revenue: 0, expenses: 0, net: 0, unlisted: 0, cards: new Set(), rows: [], merchants: []};
 function merchants(box, t, scope) {
-  if (!t.merchants.length) return box.replaceChildren(el('p', 's', 'No expenses recorded.'));
+  if (!t.merchants.length) return box.replaceChildren(el('p', 's', data.months.length ? 'No expenses recorded.' : 'Your top 10 merchants will be listed here.'));
   box.replaceChildren(...t.merchants.slice(0, TOP).map((m) => {
     const item = el('div', 'item'), row = el('button', 'row'), track = el('span', 'track'), bar = el('i'), list = el('ul', 'lines'), key = scope + '|' + m.merchant;
     row.type = 'button'; bar.style.width = m.spent / t.merchants[0].spent * 100 + '%'; track.append(bar);
@@ -57,14 +58,14 @@ function unlisted(p, t) {
   p.textContent = `Expenses include ${usd.format(t.unlisted)} paid to ${[...t.cards].join(' and ')}. Add that card's statement for the same month to count its purchases instead.`;
 }
 function drawMonth() {
-  const i = Math.max(0, data.months.findIndex((m) => m.month === picked)), at = data.months.some((m) => m.month === picked) ? i : data.months.length - 1, m = data.months[at], prev = data.months[at - 1];
-  if (!m) return;
-  $('picker').replaceChildren(...[...data.months].reverse().map((x) => new Option(longMonth(x.month), x.month))); $('picker').value = m.month;
+  const i = Math.max(0, data.months.findIndex((m) => m.month === picked)), at = data.months.some((m) => m.month === picked) ? i : data.months.length - 1, m = data.months[at] || BLANK, prev = data.months[at - 1];
+  $('picker').disabled = !data.months.length;
+  $('picker').replaceChildren(...(data.months.length ? [...data.months].reverse().map((x) => new Option(longMonth(x.month), x.month)) : [new Option('No months yet', '')])); $('picker').value = m.month || '';
   $('m-lead').textContent = m.merchants[0] ? `${m.merchants[0].merchant}, ${Math.round(m.merchants[0].spent / m.expenses * 100)}% of expenses` : 'none';
   for (const k of ['revenue', 'expenses', 'net']) $('m-' + k).textContent = usd.format(m[k]);
   for (const k of ['revenue', 'expenses']) {
     const p = $(`m-${k}-d`);
-    if (!prev) { p.textContent = 'First month on record'; continue; }
+    if (!prev) { p.textContent = m.month ? 'First month on record' : 'No statements yet'; continue; }
     const c = cents(m[k] - prev[k]);
     p.replaceChildren(el('span', c === 0 ? '' : (c > 0) === (k === 'revenue') ? 'good' : 'bad', (c > 0 ? '+' : '') + usd.format(c)), ' vs ' + longMonth(prev.month));
   }
@@ -75,16 +76,17 @@ function drawMonth() {
   }));
 }
 function drawAll() {
-  const t = data.total, ms = data.months; if (!ms.length) return;
-  $('a-range').textContent = ms.length === 1 ? longMonth(ms[0].month) : `${longMonth(ms[0].month)} to ${longMonth(ms.at(-1).month)}`;
+  const t = data.total || BLANK, ms = data.months;
+  $('a-range').textContent = !ms.length ? 'no months yet' : ms.length === 1 ? longMonth(ms[0].month) : `${longMonth(ms[0].month)} to ${longMonth(ms.at(-1).month)}`;
   for (const k of ['revenue', 'expenses', 'net']) $('a-' + k).textContent = usd.format(t[k]);
-  $('a-average').textContent = usd.format(t.expenses / ms.length);
+  $('a-average').textContent = usd.format(t.expenses / (ms.length || 1));
   unlisted($('a-unlisted'), t); merchants($('a-merchants'), t, 'all');
   $('a-rows').replaceChildren(...[...ms].reverse().map((m) => { const tr = el('tr'); tr.append(el('td', 'd', midMonth(m.month)), ...['revenue', 'expenses', 'net'].map((k) => el('td', 'n', usd.format(m[k])))); return tr; }));
   drawChart();
 }
 function drawChart() {
-  const box = $('chart'), ms = data.months, W = box.clientWidth, H = 260; if (!W || !ms.length) return;
+  const box = $('chart'), ms = data.months, W = box.clientWidth, H = 260; if (!W) return;
+  if (!ms.length) return box.replaceChildren(el('p', 's', 'A column for each month will appear here.'));
   const NS = 'http://www.w3.org/2000/svg', s = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; return e; };
   const max = Math.max(1, ...ms.flatMap((m) => [m.revenue, m.expenses])), raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find((k) => k * p >= raw) * p, top = step * Math.ceil(max / step);
   const left = 50, right = W - 12, base = H - 26, y = (v) => base - Math.max(0, v) / top * (base - 10), slot = (right - left) / ms.length, w = Math.max(1, Math.min(28, slot * .35));
@@ -108,6 +110,7 @@ function drawChart() {
   box.replaceChildren(svg, tip);
 }
 function drawFiles() {
+  if (!statements.length) return $('list').replaceChildren(el('p', 's', 'Nothing loaded yet.'));
   $('list').replaceChildren(...[...statements].sort((a, b) => a.month < b.month ? 1 : a.month > b.month ? -1 : a.title < b.title ? -1 : 1).map((s) => {
     const row = el('div', 'stmt'), info = el('div'), b = el('button', 'btn quiet', 'Remove'); b.type = 'button';
     info.append(el('div', '', `${s.title}, ${longMonth(s.month)}`), el('div', 's', `${s.rows.length} transactions`));
@@ -123,11 +126,11 @@ function say(text) { $('msg').textContent = text || ''; $('msg').hidden = !text;
 function draw() {
   const ready = statements !== null, some = ready && data.months.length > 0;
   $('add').disabled = !db || !ready || !namesReady || busy; $('add').textContent = busy ? 'Reading…' : 'Add statements';
-  $('load-box').hidden = !ready || (some && tab !== 'files'); $('wait').hidden = ready; $('empty').hidden = !ready || some;
+  $('add-first').disabled = $('add').disabled; $('wait').hidden = ready; $('empty').hidden = !ready || some;
   for (const [t, id] of [['month', 't-month'], ['all', 't-all'], ['files', 't-files']]) {
-    $(t).hidden = !some || tab !== t; $(id).setAttribute('aria-selected', tab === t); $(id).tabIndex = tab === t ? 0 : -1;
+    $(t).hidden = !ready || tab !== t; $(id).setAttribute('aria-selected', tab === t); $(id).tabIndex = tab === t ? 0 : -1;
   }
-  if (some) ({month: drawMonth, all: drawAll, files: drawFiles})[tab]();
+  if (ready) ({month: drawMonth, all: drawAll, files: drawFiles})[tab]();
 }
 
 /* ---- adding statements ---- */
@@ -210,9 +213,10 @@ $('export').onclick = async () => {
     try { localStorage.setItem('backup', stamp); } catch {} lastBackup();
   } catch (e) { if (e?.name !== 'AbortError') say("The backup couldn't be saved. Try again."); }
 };
-$('import').onclick = () => $('backup-file').click();
-$('backup-file').onchange = async () => {
-  const f = $('backup-file').files[0]; $('backup-file').value = ''; if (!f) return;
+$('import').onclick = $('import-2').onclick = () => $('backup-file').click();
+$('backup-file').onchange = () => { const f = $('backup-file').files[0]; $('backup-file').value = ''; if (f) (isPdf(f) ? add([f]) : load(f)); };
+const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+async function load(f) {
   const okRow = (r) => /^\d{4}-\d\d-\d\d$/.test(r?.date) && typeof r.merchant === 'string' && typeof r.description === 'string' && Number.isFinite(r.amount) && ['expense', 'revenue', 'transfer'].includes(r.type);
   let docs;
   try {
@@ -225,12 +229,15 @@ $('backup-file').onchange = async () => {
     await localPut(docs.map(([k, v]) => [k, k === 'settings/names' ? {map: [...mine.filter((m) => !v.map.some((x) => x.from === m.from)), ...v.map]} : v]));
     const n = docs.filter(([k]) => k !== 'settings/names').length; say(`${n} ${n === 1 ? 'statement was' : 'statements were'} loaded. Any already here with the same month were replaced.`);
   } catch { say("The file couldn't be loaded, so nothing was changed."); }
-};
+}
 lastBackup();
 
 /* ---- start ---- */
 $('add').onclick = () => $('file').click();
-$('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; if (f.length) add(f); };
+$('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; const other = f.filter((x) => /\.json$/i.test(x.name)), pdfs = f.filter((x) => !other.includes(x));
+  (async () => { for (const x of other) await load(x); if (pdfs.length) await add(pdfs); })(); };
+$('add-first').onclick = () => $('file').click();
+window.appBusy = () => busy || pending.length > 0;
 $('picker').onchange = () => { picked = $('picker').value; drawMonth(); };
 const order = ['month', 'all', 'files'], tabId = {month: 't-month', all: 't-all', files: 't-files'};
 order.forEach((t, i) => {

@@ -19,5 +19,11 @@ const api = {
 window.localDocs = all; window.localPut = put;
 window.claude = {use: async (name) => name === 'db' ? open.then(() => api, () => null) : null};
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// An installed copy looks for a new version each time it is opened, and restarts into it unless something is unsaved.
+if ('serviceWorker' in navigator) {
+  const old = !!navigator.serviceWorker.controller; let fresh = false;
+  const restart = () => { if (fresh && !window.appBusy?.()) { fresh = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (old) { fresh = true; restart(); } });
+  navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) { restart(); r.update().catch(() => {}); } })).catch(() => {});
+}
 }
