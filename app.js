@@ -109,6 +109,44 @@ function drawChart() {
   svg.onpointerleave = (e) => { if (e.pointerType === 'mouse') tip.hidden = true; };
   box.replaceChildren(svg, tip);
 }
+let scope = 'month', chosen = null;
+function drawCharts() {
+  const ms = data.months, all = scope === 'all', m = ms.find((x) => x.month === picked) || ms.at(-1), t = (all ? data.total : m) || {revenue: 0, expenses: 0, unlisted: 0, cards: new Set(), merchants: []};
+  $('c-month').setAttribute('aria-pressed', !all); $('c-all').setAttribute('aria-pressed', all);
+  $('c-picker').hidden = all; $('c-picker').disabled = !ms.length;
+  $('c-picker').replaceChildren(...(ms.length ? [...ms].reverse().map((x) => new Option(longMonth(x.month), x.month)) : [new Option('No months yet', '')])); $('c-picker').value = m?.month || '';
+  // The eight biggest merchants of all time keep one color in every period. The rest are gray.
+  const color = new Map((data.total?.merchants || []).slice(0, 8).map((x, i) => [x.merchant, `var(--c${i + 1})`]));
+  const slices = t.merchants.map((x) => ({name: x.merchant, spent: x.spent, fill: color.get(x.merchant) || 'var(--c0)'}));
+  const paid = t.unlisted > 0 ? {name: `${[...t.cards].join(' and ')} card payment`, spent: t.unlisted, fill: 'var(--cx)', paid: true} : null;
+  if (paid) slices.push(paid);
+  const sum = slices.reduce((a, x) => a + x.spent, 0), share = (x) => pct(x.spent / t.expenses);
+  if (!slices.some((x) => x.name === chosen)) chosen = null;
+  const NS = 'http://www.w3.org/2000/svg', marks = new Map(), rows = new Map(), at = (a) => `${(100 * Math.sin(a)).toFixed(3)},${(-100 * Math.cos(a)).toFixed(3)}`;
+  const choose = (name) => {
+    chosen = name; const x = slices.find((y) => y.name === name);
+    for (const [k, e] of marks) e.classList.toggle('on', k === name);
+    if (x) $('pie').append(marks.get(name)); // last drawn, so its outline is not covered
+    for (const [k, e] of rows) e.setAttribute('aria-pressed', k === name);
+    $('c-read').replaceChildren(...(x ? [el('b', '', x.name), el('br'), `${usd.format(x.spent)}, ${share(x)} of expenses`] : [slices.length ? `${usd.format(t.expenses)} in expenses` : 'Your spending will be drawn here once statements are loaded.']));
+  };
+  let a = 0; $('pie').replaceChildren();
+  for (const x of slices) {
+    const b = a + x.spent / sum * 2 * Math.PI, whole = slices.length === 1, e = document.createElementNS(NS, whole ? 'circle' : 'path');
+    if (whole) e.setAttribute('r', 100); else e.setAttribute('d', `M0,0L${at(a)}A100,100 0 ${b - a > Math.PI ? 1 : 0} 1 ${at(b)}Z`);
+    e.style.fill = x.fill; e.onclick = () => choose(chosen === x.name ? null : x.name); marks.set(x.name, e); $('pie').append(e); a = b;
+  }
+  const gray = slices.filter((x) => x.fill === 'var(--c0)'), item = (fill, name, amount) => { const li = el('li'), i = el('i'); i.style.background = fill; li.append(i, el('span', '', name), el('span', 's', amount)); return li; };
+  $('legend').replaceChildren(...slices.filter((x) => !gray.includes(x) && !x.paid).map((x) => item(x.fill, x.name, share(x))),
+    ...(gray.length ? [item('var(--c0)', gray.length === 1 ? gray[0].name : `${gray.length} other merchants, one slice each`, pct(gray.reduce((n, x) => n + x.spent, 0) / t.expenses))] : []),
+    ...(paid ? [item(paid.fill, `${paid.name}, purchases not itemized`, share(paid))] : []));
+  const list = slices.filter((x) => !x.paid);
+  $('bars').replaceChildren(...(list.length ? list.map((x) => {
+    const b = el('button', 'bar'), i = el('i'); b.type = 'button'; i.style.width = x.spent / list[0].spent * 100 + '%'; i.style.background = x.fill;
+    b.append(el('span', '', x.name), el('span', '', usd.format(x.spent)), i); b.onclick = () => choose(chosen === x.name ? null : x.name); rows.set(x.name, b); return b;
+  }) : [el('p', 's', 'A bar for each merchant will appear here.')]));
+  choose(chosen);
+}
 function drawFiles() {
   if (!statements.length) return $('list').replaceChildren(el('p', 's', 'Nothing loaded yet.'));
   $('list').replaceChildren(...[...statements].sort((a, b) => a.month < b.month ? 1 : a.month > b.month ? -1 : a.title < b.title ? -1 : 1).map((s) => {
@@ -127,10 +165,10 @@ function draw() {
   const ready = statements !== null, some = ready && data.months.length > 0;
   $('add').disabled = !db || !ready || !namesReady || busy; $('add').textContent = busy ? 'Reading…' : 'Add statements';
   $('add-first').disabled = $('add').disabled; $('wait').hidden = ready; $('empty').hidden = !ready || some;
-  for (const [t, id] of [['month', 't-month'], ['all', 't-all'], ['files', 't-files']]) {
+  for (const [t, id] of [['month', 't-month'], ['all', 't-all'], ['charts', 't-charts'], ['files', 't-files']]) {
     $(t).hidden = !ready || tab !== t; $(id).setAttribute('aria-selected', tab === t); $(id).tabIndex = tab === t ? 0 : -1;
   }
-  if (ready) ({month: drawMonth, all: drawAll, files: drawFiles})[tab]();
+  if (ready) ({month: drawMonth, all: drawAll, charts: drawCharts, files: drawFiles})[tab]();
 }
 
 /* ---- adding statements ---- */
@@ -239,10 +277,13 @@ $('file').onchange = () => { const f = [...$('file').files]; $('file').value = '
 $('add-first').onclick = () => $('file').click();
 window.appBusy = () => busy || pending.length > 0;
 $('picker').onchange = () => { picked = $('picker').value; drawMonth(); };
-const order = ['month', 'all', 'files'], tabId = {month: 't-month', all: 't-all', files: 't-files'};
+$('c-picker').onchange = () => { picked = $('c-picker').value; drawCharts(); };
+$('c-month').onclick = () => { scope = 'month'; drawCharts(); };
+$('c-all').onclick = () => { scope = 'all'; drawCharts(); };
+const order = ['month', 'all', 'charts', 'files'], tabId = {month: 't-month', all: 't-all', charts: 't-charts', files: 't-files'};
 order.forEach((t, i) => {
   $(tabId[t]).onclick = () => { tab = t; draw(); };
-  $(tabId[t]).onkeydown = (e) => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = order[(i + d + 3) % 3]; draw(); $(tabId[tab]).focus(); } };
+  $(tabId[t]).onkeydown = (e) => { const d = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (d) { tab = order[(i + d + 4) % 4]; draw(); $(tabId[tab]).focus(); } };
 });
 let width = 0; const ro = new ResizeObserver(() => { const w = $('chart').clientWidth; if (w && w !== width) { width = w; drawChart(); } }); ro.observe($('chart'));
 
